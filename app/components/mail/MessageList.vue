@@ -53,6 +53,14 @@
         />
       </template>
     </UiVirtualList>
+    <p
+      v-if="loadingMore"
+      class="flex shrink-0 items-center justify-center gap-2 border-t border-gray-100 py-2 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400"
+      role="status"
+    >
+      <UiSpinner size="xs" />
+      {{ $t('list.loadingOlder') }}
+    </p>
   </section>
 </template>
 
@@ -86,6 +94,8 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   emptyTitle: { type: String, required: true },
   emptyDescription: { type: String, default: '' },
+  /** Older messages are being fetched from the server. */
+  loadingMore: { type: Boolean, default: false },
   /** Identifies the view; changing it scrolls back to the top. */
   viewKey: { type: String, default: '' },
 })

@@ -142,3 +142,28 @@ describe('sync engine write-back', () => {
     expect([...flags].sort()).toEqual(['\\Flagged', '\\Seen'])
   })
 })
+
+describe('sync engine: offline reading and paging', () => {
+  it('prefetches recent inbox bodies after syncing', async () => {
+    for (let i = 0; i < 3; i++) servers.a.deliver('INBOX', sampleMessage(30 + i))
+    await engine.setAccounts([account('a')])
+    expect(await until(async () => (await db.bodies.count()) === 3)).toBe(true)
+  })
+
+  it('prefetches the body of new mail that arrives over IDLE', async () => {
+    await engine.setAccounts([account('a')])
+    await until(() => statuses.a?.includes('ready'))
+    servers.a.deliver('INBOX', sampleMessage(40))
+    expect(await until(async () => (await db.bodies.count()) === 1)).toBe(true)
+  })
+
+  it('loads older pages for a unified view from every inbox', async () => {
+    const { INITIAL_WINDOW } = await import('../sync.js')
+    for (let i = 0; i < INITIAL_WINDOW + 10; i++) servers.a.deliver('INBOX', sampleMessage(i))
+    for (let i = 0; i < INITIAL_WINDOW + 5; i++) servers.b.deliver('INBOX', sampleMessage(i))
+    await engine.setAccounts([account('a'), account('b')])
+    await until(() => statuses.a?.includes('ready') && statuses.b?.includes('ready'))
+    expect(await engine.loadOlder({ type: 'smart', id: 'inbox' }, 200)).toBe(15)
+    expect(await inboxCount('a')).toBe(INITIAL_WINDOW + 10)
+  })
+})

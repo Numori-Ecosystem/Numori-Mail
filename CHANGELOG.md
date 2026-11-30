@@ -76,6 +76,12 @@ Notable changes to Numori Mail. The format follows
 - Plain-text messages show clickable links and collapse quoted replies.
 - Attachments are listed under the message and saved with one click; the app
   never opens them itself.
+- **Offline reading.** The newest inbox messages are downloaded after each
+  sync, and again for new mail as it arrives, so they open without a
+  connection. A banner says when the device is offline.
+- **Older mail on demand.** Scrolling past the cached messages fetches the
+  next page from the server, for a single folder or across every inbox in
+  the unified view.
 - Development services: PostgreSQL for the account API and a Stalwart mail
   server (IMAP, POP3, SMTP, JMAP) for local testing. `npm run dev:mail:setup`
   configures Stalwart, creates the development and contract-test users, and

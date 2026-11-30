@@ -45,7 +45,8 @@
       "unread": "Unread",
       "flagged": "Flagged",
       "attachment": "Has attachments"
-    }
+    },
+    "loadingOlder": "Loading older messages"
   },
   "reader": {
     "label": "Message",
@@ -110,5 +111,8 @@
     "SEND_REJECTED": "The server refused to send this message.",
     "SERVER_ERROR": "The mail server reported an error.",
     "PROTOCOL_ERROR": "The mail server sent a reply Numori Mail did not understand."
+  },
+  "offline": {
+    "banner": "You’re offline. Showing the mail saved on this device."
   }
 }

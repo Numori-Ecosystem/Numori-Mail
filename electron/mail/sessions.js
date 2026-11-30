@@ -49,6 +49,7 @@ const METHODS = Object.assign(Object.create(null), {
     isPlain(query) &&
     (query?.uids === undefined || isUids(query.uids)) &&
     (query?.last === undefined || Number.isInteger(query.last)) &&
+    (query?.skip === undefined || Number.isInteger(query.skip)) &&
     (query?.after === undefined || isUid(query.after)),
   fetchFlags: ([path, query]) =>
     isPath(path) && isPlain(query) && (query?.uids === undefined || isUids(query.uids)),

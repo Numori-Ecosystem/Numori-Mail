@@ -348,7 +348,10 @@ export function createMockTransport(server, { username, password }, { latency = 
       let uids = [...f.messages.keys()].sort((a, b) => a - b)
       if (query.uids) uids = uidsIn(f, query.uids)
       else if (query.after !== undefined) uids = uids.filter((uid) => uid > Number(query.after))
-      else if (query.last !== undefined) uids = uids.slice(-query.last)
+      else if (query.last !== undefined) {
+        const end = uids.length - (query.skip ?? 0)
+        uids = end > 0 ? uids.slice(Math.max(0, end - query.last), end) : []
+      }
       return Promise.all(uids.map((uid) => envelopeOf(f, uid)))
     },
 

@@ -146,6 +146,30 @@ describe('syncFolder', () => {
   })
 })
 
+describe('loadOlder', () => {
+  it('fetches the page below the cached window, then stops at the start', async () => {
+    for (let i = 0; i < INITIAL_WINDOW + 250; i++) server.deliver('INBOX', sampleMessage(i))
+    await sync.syncFolder('INBOX')
+    expect(await sync.loadOlder('INBOX', 200)).toBe(200)
+    expect(await sync.loadOlder('INBOX', 200)).toBe(50)
+    expect(await sync.loadOlder('INBOX', 200)).toBe(0)
+    const uids = (await rows()).map((r) => r.uid)
+    expect(new Set(uids).size).toBe(INITIAL_WINDOW + 250)
+    expect(Math.min(...uids)).toBe(1)
+  })
+})
+
+describe('prefetchBodies', () => {
+  it('downloads the newest bodies once, skipping large messages', async () => {
+    for (let i = 0; i < 5; i++) server.deliver('INBOX', sampleMessage(i))
+    server.deliver('INBOX', sampleMessage(99, { text: 'x'.repeat(4000) }))
+    await sync.syncFolder('INBOX')
+    expect(await sync.prefetchBodies('INBOX', { limit: 10, maxSize: 3000 })).toBe(5)
+    expect(await db.bodies.count()).toBe(5)
+    expect(await sync.prefetchBodies('INBOX', { limit: 10, maxSize: 3000 })).toBe(0)
+  })
+})
+
 describe('fetchBody', () => {
   it('caches the parsed body and raw bytes', async () => {
     server.deliver('INBOX', sampleMessage(5, { html: '<p>Hello <b>there</b></p>' }))

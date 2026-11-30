@@ -172,6 +172,21 @@ export function defineTransportContract(name, setup) {
       }
     })
 
+    it('pages backwards with skip', async () => {
+      for (let n = 90; n < 96; n++) await ctx.deliver('INBOX', sampleMessage(n))
+      const subjects = async (q) =>
+        (await t.fetchEnvelopes('INBOX', q)).map((e) => e.subject).sort()
+      expect(await subjects({ last: 2, skip: 2 })).toEqual([
+        'Contract message 92',
+        'Contract message 93',
+      ])
+      expect(await subjects({ last: 10, skip: 4 })).toEqual([
+        'Contract message 90',
+        'Contract message 91',
+      ])
+      expect(await t.fetchEnvelopes('INBOX', { last: 5, skip: 6 })).toEqual([])
+    })
+
     it('returns raw bytes identical to what was delivered', async () => {
       const raw = sampleMessage(20)
       await ctx.deliver('INBOX', raw)

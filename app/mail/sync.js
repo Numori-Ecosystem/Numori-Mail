@@ -269,6 +269,63 @@ export function createAccountSync({ db, account, transport }) {
   }
 
   /**
+   * Fetch the next page of older messages beyond those cached.
+   *
+   * The cache holds the newest N of a folder (the initial window plus all new
+   * mail since), so the next page is "skip the newest N, take `count`".
+   *
+   * @param {string} path
+   * @param {number} [count]
+   * @returns {Promise<number>} Messages added.
+   */
+  async function loadOlder(path, count = 200) {
+    const id = folderKey(account.id, path)
+    const folder = await db.folders.get(id)
+    if (!folder) throw new MailError(E.FOLDER_NOT_FOUND, `Folder ${path} is not cached`)
+    const cached = await db.messages.where('folderId').equals(id).count()
+    if (cached >= folder.serverCount) return 0
+    const envelopes = await transport.fetchEnvelopes(path, { last: count, skip: cached })
+    const existing = new Set(
+      (await db.messages.where('folderId').equals(id).toArray()).map((m) => String(m.uid)),
+    )
+    const rows = envelopes
+      .filter((e) => !existing.has(String(e.uid)))
+      .map((e) => envelopeToRow(folder, e))
+    if (rows.length) await db.messages.bulkPut(rows)
+    return rows.length
+  }
+
+  /**
+   * Download bodies for the newest messages of a folder that lack one, so they
+   * can be read offline. Skips large messages; stops at the first failure.
+   *
+   * @param {string} path
+   * @param {object} [options]
+   * @param {number} [options.limit]
+   * @param {number} [options.maxSize] Bytes.
+   * @returns {Promise<number>} Bodies downloaded.
+   */
+  async function prefetchBodies(path, { limit = 30, maxSize = 512 * 1024 } = {}) {
+    const id = folderKey(account.id, path)
+    const newest = await db.messages
+      .where('[folderId+date]')
+      .between([id, -Infinity], [id, Infinity])
+      .reverse()
+      .limit(limit)
+      .toArray()
+    const have = new Set(
+      (await db.bodies.bulkGet(newest.map((m) => m.id))).filter(Boolean).map((b) => b.id),
+    )
+    let fetched = 0
+    for (const message of newest) {
+      if (have.has(message.id) || message.size > maxSize) continue
+      await fetchBody(message.id)
+      fetched++
+    }
+    return fetched
+  }
+
+  /**
    * Download, parse and cache a message body.
    *
    * @param {string} messageId Local message id.
@@ -287,7 +344,7 @@ export function createAccountSync({ db, account, transport }) {
     return row
   }
 
-  return { syncFolders, syncFolder, fetchBody }
+  return { syncFolders, syncFolder, fetchBody, loadOlder, prefetchBodies }
 }
 
 /**

@@ -55,5 +55,6 @@ export const useSyncEngine = (accounts) => {
     watchFolder: (folderId) => engine?.watchFolder(folderId),
     fetchBody: (messageId) => engine?.fetchBody(messageId),
     setFlags: (messageIds, change) => engine?.setFlags(messageIds, change),
+    loadOlder: (view, count) => engine?.loadOlder(view, count) ?? Promise.resolve(0),
   }
 }

@@ -106,6 +106,9 @@
  * One of:
  * @property {Array<string | number>} [uids] Exactly these messages.
  * @property {number} [last]   The newest `last` messages.
+ * @property {number} [skip]   With `last`: leave out the newest `skip` first,
+ *   to page backwards through a folder ("the 200 before the newest 500").
+ *   Positional, so it works on every protocol.
  * @property {number} [after]  UIDs greater than this (requires orderedUids).
  */
 

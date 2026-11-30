@@ -18,8 +18,10 @@ const PAGE_SIZE = 200
  * @param {object} [options]
  * @param {(ids: string[], change: { add?: string[], remove?: string[] }) => Promise<void>} [options.writeFlags]
  *   Carries a local flag change to the server.
+ * @param {(view: object, count: number) => Promise<number>} [options.fetchOlder]
+ *   Fetches older messages from the server when the cache runs out.
  */
-export const useMailbox = ({ writeFlags = async () => {} } = {}) => {
+export const useMailbox = ({ writeFlags = async () => {}, fetchOlder = async () => 0 } = {}) => {
   const { t } = useI18n()
 
   // ── Accounts and folders ──
@@ -105,10 +107,48 @@ export const useMailbox = ({ writeFlags = async () => {} } = {}) => {
     () => [currentViewKey.value, limit.value, kept.value],
   )
 
-  /** Whether another page may exist. */
-  const canLoadMore = computed(() => messages.value.length >= limit.value)
-  const loadMore = () => {
-    if (canLoadMore.value) limit.value += PAGE_SIZE
+  /**
+   * Whether the server holds more than the cache: compare each relevant
+   * folder's server count with what is cached for it.
+   */
+  const { value: serverHasMore } = useLiveQuery(
+    async () => {
+      const v = view.value
+      if (v.type === 'smart' && v.id !== 'inbox') return false
+      const folders =
+        v.type === 'folder'
+          ? [await db.folders.get(v.folderId)].filter(Boolean)
+          : await db.folders.where('role').equals('inbox').toArray()
+      for (const f of folders) {
+        if ((await db.messages.where('folderId').equals(f.id).count()) < (f.total ?? 0)) return true
+      }
+      return false
+    },
+    false,
+    () => currentViewKey.value,
+  )
+
+  /** Whether another page may exist, locally or on the server. */
+  const canLoadMore = computed(() => messages.value.length >= limit.value || serverHasMore.value)
+  const loadingOlder = ref(false)
+
+  /**
+   * Show the next page: from the cache when it has more, otherwise fetched
+   * from the server first.
+   */
+  const loadMore = async () => {
+    if (messages.value.length >= limit.value) {
+      limit.value += PAGE_SIZE
+      return
+    }
+    if (!serverHasMore.value || loadingOlder.value) return
+    loadingOlder.value = true
+    try {
+      const added = await fetchOlder(view.value, PAGE_SIZE)
+      if (added) limit.value += PAGE_SIZE
+    } finally {
+      loadingOlder.value = false
+    }
   }
 
   // ── Selection ──
@@ -170,6 +210,7 @@ export const useMailbox = ({ writeFlags = async () => {} } = {}) => {
     messagesLoading,
     canLoadMore,
     loadMore,
+    loadingOlder,
     // reader
     selectedId,
     selectedMessage,

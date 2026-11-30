@@ -55,7 +55,15 @@
 
     <!-- The panes fill the viewport below the shell's 3.5rem top bar; the
          panes scroll, not the page. -->
-    <div class="h-[calc(100dvh-3.5rem)] min-h-0">
+    <div class="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col">
+      <UiBanner
+        :show="!online"
+        color="neutral"
+        icon="mdi:wifi-off"
+        :message="$t('offline.banner')"
+        :safe-area="false"
+      />
+      <div class="min-h-0 flex-1">
       <UiEmptyState
         v-if="!mailbox.hasAccounts.value"
         class="pt-24"
@@ -120,6 +128,7 @@
           @load-more="mailbox.loadMore"
         />
       </template>
+      </div>
     </div>
   </UiAppShell>
 </template>
@@ -151,7 +160,10 @@ const isDev = import.meta.dev
 // changes back through the engine. `sync` is assigned before any message can
 // be opened, so the late binding is safe.
 let sync = null
-const mailbox = useMailbox({ writeFlags: (ids, change) => sync.setFlags(ids, change) })
+const mailbox = useMailbox({
+  writeFlags: (ids, change) => sync.setFlags(ids, change),
+  fetchOlder: (view, count) => sync.loadOlder(view, count),
+})
 sync = useSyncEngine(mailbox.accounts)
 
 // Keep the open folder live (IDLE) and refresh it when it is opened.
@@ -169,6 +181,8 @@ const isDark = computed(() => colorMode.value === 'dark')
 const toggleTheme = () => {
   colorMode.preference = isDark.value ? 'light' : 'dark'
 }
+
+const online = useOnline()
 
 // ── Layout ──
 const isWide = useMediaQuery('(min-width: 48rem)')
@@ -220,6 +234,7 @@ const listProps = computed(() => ({
   loading: mailbox.messagesLoading.value,
   emptyTitle: emptyTitle.value,
   viewKey: mailbox.currentViewKey.value,
+  loadingMore: mailbox.loadingOlder.value,
 }))
 
 // ── Reader ──

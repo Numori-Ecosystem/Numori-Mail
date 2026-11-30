@@ -37,6 +37,8 @@ const BACKOFF_MIN = 2_000
 const BACKOFF_MAX = 5 * 60_000
 /** Several IDLE events in quick succession trigger one folder sync. */
 const IDLE_DEBOUNCE = 250
+/** Inbox bodies downloaded ahead of time for offline reading. */
+const PREFETCH_COUNT = 30
 
 /**
  * @typedef {'connecting' | 'syncing' | 'ready' | 'waiting' | 'error' | 'stopped'} RunnerState
@@ -156,6 +158,18 @@ export function createSyncEngine({
       await syncFolders(await orderedPaths())
       lastSyncedAt = Date.now()
       report('ready', null)
+      schedulePrefetch()
+    }
+
+    /**
+     * Download recent inbox bodies so they can be read offline. Queued behind
+     * everything else and best-effort: a failure here is not a sync failure.
+     */
+    function schedulePrefetch(limit = PREFETCH_COUNT) {
+      enqueue(async () => {
+        const inbox = await inboxPath()
+        if (inbox && sync) await sync.prefetchBodies(inbox, { limit })
+      }).catch(() => {})
     }
 
     async function idleOn(path) {
@@ -173,9 +187,10 @@ export function createSyncEngine({
           setTimer(() => {
             pending.delete(path)
             enqueue(async () => {
-              await sync.syncFolder(path)
+              const result = await sync.syncFolder(path)
               lastSyncedAt = Date.now()
               onStatus(account.id, { state, error, lastSyncedAt })
+              if (result.added) schedulePrefetch(Math.min(PREFETCH_COUNT, result.added + 5))
             }).catch(fail)
           }, IDLE_DEBOUNCE),
         )
@@ -260,6 +275,11 @@ export function createSyncEngine({
         }
         if (path) await enqueue(() => idleOn(path)).catch(() => {})
       },
+      /** Fetch the next page of older messages of a folder. */
+      loadOlder(path, count) {
+        if (!sync) return Promise.resolve(0)
+        return enqueue(() => sync.loadOlder(path, count))
+      },
       fetchBody(messageId) {
         if (!sync) return Promise.reject(toMailError({ code: E.OFFLINE, message: 'Not connected' }))
         return enqueue(() => sync.fetchBody(messageId))
@@ -322,6 +342,30 @@ export function createSyncEngine({
       const runner = message && runners.get(message.accountId)
       if (!runner) throw toMailError({ code: E.OFFLINE, message: 'Account not running' })
       return runner.fetchBody(messageId)
+    },
+
+    /**
+     * Fetch older messages for a view whose local cache has run out: one
+     * folder, or every inbox for the unified views.
+     *
+     * @param {object} view `{ type: 'folder', folderId }` or `{ type: 'smart', id }`.
+     * @param {number} [count]
+     */
+    async loadOlder(view, count = 200) {
+      const folders =
+        view.type === 'folder'
+          ? [await db.folders.get(view.folderId)].filter(Boolean)
+          : await db.folders.where('role').equals('inbox').toArray()
+      const results = await Promise.all(
+        folders.map(
+          (f) =>
+            runners
+              .get(f.accountId)
+              ?.loadOlder(f.path, count)
+              .catch(() => 0) ?? 0,
+        ),
+      )
+      return results.reduce((a, b) => a + b, 0)
     },
 
     /** Keep the open folder live, and sync it now. */

@@ -417,8 +417,11 @@ export function createImapTransport(config) {
           const list = await fetchEnvelopeBatch(c, `${after + 1}:*`, true)
           return list.filter((m) => m.uid > after)
         }
-        const last = Math.min(query.last ?? exists, exists)
-        return fetchEnvelopeBatch(c, `${exists - last + 1}:*`, false)
+        // Sequence numbers are positions: 1 is the oldest, `exists` the newest.
+        const end = exists - (query.skip ?? 0)
+        if (end < 1) return []
+        const start = Math.max(1, end - (query.last ?? exists) + 1)
+        return fetchEnvelopeBatch(c, `${start}:${end}`, false)
       })
     },
 
