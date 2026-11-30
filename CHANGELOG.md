@@ -298,6 +298,14 @@ Notable changes to Numori Mail. The format follows
   development Stalwart's own OAuth server, which the OAuth tests and the
   end-to-end check use: Stalwart's real sign-in and consent pages, its token
   endpoint, and IMAP and SMTP accepting its tokens.
+- **The mail core for the phone apps** (`mail-core/`, Rust): IMAP with IDLE,
+  POP3 and SMTP, ported from the desktop transports with the same behaviour,
+  errors and TLS rules, behind the desktop's session API. Kotlin and Swift
+  call it through UniFFI (`npm run core` builds it and generates the
+  bindings); the app's JavaScript reaches it through `createNativeBridge`
+  (`app/mail/transports/native.js`) and the same IPC transport as the
+  desktop. The shared contract suite runs against it through a test harness
+  (54 tests, IMAP and POP3 against the development Stalwart).
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail

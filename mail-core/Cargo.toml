@@ -1,0 +1,52 @@
+[package]
+name = "numori-mail-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "AGPL-3.0"
+description = "IMAP, POP3 and SMTP for the Numori Mail phone apps, behind the app's MailTransport contract"
+publish = false
+
+[lib]
+name = "numori_mail_core"
+# rlib for the test harness, cdylib for Android (JNI via UniFFI's Kotlin
+# bindings), staticlib for iOS.
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "mail-core-harness"
+path = "src/bin/harness.rs"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+imap-proto = "0.17"
+base64 = "0.22"
+futures = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-pemfile = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "io-std", "time", "sync", "macros"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+uniffi = { version = "0.33", features = ["tokio"] }
+uuid = { version = "1", features = ["v4"] }
+webpki-roots = "1"
+x509-parser = "0.18"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+mail-parser = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = true

@@ -50,6 +50,8 @@
     "dev:mail:setup": "node scripts/stalwart-setup.mjs",
     "dev:exchange": "docker compose -f docker-compose.exchange.yml up -d --build",
     "dev:exchange:stop": "docker compose -f docker-compose.exchange.yml down",
+    "core": "node scripts/mail-core.mjs",
+    "core:test": "cargo test --manifest-path mail-core/Cargo.toml --lib",
     "generate": "nuxt generate",
     "build:desktop": "nuxt generate && node scripts/oauth-config.mjs && electron-builder --config electron-builder.config.js",
     "preview": "nuxt preview",

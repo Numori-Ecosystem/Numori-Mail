@@ -28,8 +28,8 @@ protocols need, so a web version would require our servers to relay your mail.
 
 | Protocol            | Status                                                           |
 | ------------------- | ---------------------------------------------------------------- |
-| IMAP, SMTP          | Desktop. Phones next (Rust mail core).                           |
-| POP3                | Desktop. Phones next (Rust mail core).                           |
+| IMAP, SMTP          | Desktop. Phones: the Rust mail core is built, the apps are next. |
+| POP3                | Desktop. Phones: the Rust mail core is built, the apps are next. |
 | JMAP                | Desktop. Phones next (the same JavaScript, over native HTTPS).   |
 | Exchange (EWS)      | Desktop, for on-premises Exchange Server. Phones next.           |
 | Exchange ActiveSync | Not yet — it needs a Microsoft licence. We plan to add it later. |
@@ -86,6 +86,8 @@ want an API token (Fastmail) connect over IMAP for now.
 
 - Node.js >= 22.5.0
 - Docker, for the development database and mail server
+- Rust 1.98 or later, only to build the phone apps' mail core
+  ([mail-core/README.md](mail-core/README.md))
 
 ## Getting started
 
@@ -183,6 +185,8 @@ npm link numori-ui
 | `npm run lint`        | ESLint, zero warnings tolerated        |
 | `npm run format`      | Prettier over everything except `.vue` |
 | `npm test`            | Vitest                                 |
+| `npm run core`        | Build the Rust mail core and bindings  |
+| `npm run core:test`   | The mail core's unit tests             |
 
 ## Project structure
 
@@ -209,6 +213,7 @@ app/mail/
 ├── mime/               Building and parsing messages (shared by every platform)
 └── transports/
     ├── index.js        Which transport an account uses on this platform
+    ├── native.js       The phones' Rust mail core, as an IPC transport
     ├── mock.js         In-memory mail server, for tests and development
     └── samples.js      The development sample mailboxes
 ```
@@ -239,6 +244,10 @@ electron/
     ├── tls.js          TLS options, including a pinned certificate
     └── errors.js       Library errors → MailError codes
 ```
+
+On Android and iOS the same session API is provided by the Rust mail core in
+`mail-core/` (IMAP, POP3, SMTP), which the apps call through UniFFI. See
+[mail-core/README.md](mail-core/README.md).
 
 ### Security notes
 

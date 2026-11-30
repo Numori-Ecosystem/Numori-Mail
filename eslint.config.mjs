@@ -2,7 +2,7 @@ import withNuxt from './.nuxt/eslint.config.mjs'
 
 export default withNuxt(
   {
-    ignores: ['android/**', 'ios/**', 'native/**/target/**', 'dist-electron/**'],
+    ignores: ['android/**', 'ios/**', 'native/**/target/**', 'mail-core/**', 'dist-electron/**'],
   },
   {
     rules: {

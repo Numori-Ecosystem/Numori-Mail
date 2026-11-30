@@ -6,6 +6,8 @@ dist-electron
 android
 ios
 native/**/target
+mail-core/target
+mail-core/bindings
 *.min.js
 package-lock.json
 *.vue

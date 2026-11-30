@@ -1,0 +1,78 @@
+//! The UniFFI interface the phone apps use: `MailCore`, with the session
+//! API as async methods taking and returning JSON strings, and an event
+//! callback implemented in Kotlin or Swift.
+//!
+//! The core runs on its own Tokio runtime; the foreign side only awaits.
+
+use crate::sessions::Sessions;
+use serde_json::Value;
+use std::future::Future;
+use std::sync::Arc;
+
+/// Implemented by the app: receives `{ sessionId, type, … }` events as JSON.
+#[uniffi::export(with_foreign)]
+pub trait MailEvents: Send + Sync {
+    fn on_event(&self, payload: String);
+}
+
+#[derive(uniffi::Object)]
+pub struct MailCore {
+    runtime: tokio::runtime::Runtime,
+    sessions: Arc<Sessions>,
+}
+
+impl MailCore {
+    async fn run<F, Fut>(&self, f: F) -> String
+    where
+        F: FnOnce(Arc<Sessions>) -> Fut,
+        Fut: Future<Output = String> + Send + 'static,
+    {
+        let task = self.runtime.spawn(f(self.sessions.clone()));
+        task.await.unwrap_or_else(|_| {
+            r#"{"ok":false,"error":{"code":"PROTOCOL_ERROR","message":"The mail core stopped"}}"#.to_string()
+        })
+    }
+}
+
+#[uniffi::export]
+impl MailCore {
+    #[uniffi::constructor]
+    pub fn new(events: Arc<dyn MailEvents>) -> Arc<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("numori-mail-core")
+            .enable_all()
+            .build()
+            .expect("Tokio runtime");
+        let sink = Arc::new(move |payload: Value| events.on_event(payload.to_string()));
+        Arc::new(MailCore { runtime, sessions: Sessions::new(sink) })
+    }
+
+    pub async fn open(&self, config: String) -> String {
+        self.run(|s| async move { s.open(&config).await }).await
+    }
+
+    pub async fn call(&self, session_id: String, method: String, args: String) -> String {
+        self.run(|s| async move { s.call(&session_id, &method, &args).await }).await
+    }
+
+    pub async fn idle(&self, session_id: String, path: String) -> String {
+        self.run(|s| async move { s.idle(&session_id, &path).await }).await
+    }
+
+    pub async fn unidle(&self, session_id: String, idle_id: String) -> String {
+        self.run(|s| async move { s.unidle(&session_id, &idle_id).await }).await
+    }
+
+    pub async fn close(&self, session_id: String) -> String {
+        self.run(|s| async move { s.close(&session_id).await }).await
+    }
+
+    pub async fn probe_certificate(&self, server: String) -> String {
+        self.run(|s| async move { s.probe_certificate(&server).await }).await
+    }
+
+    pub async fn test(&self, config: String) -> String {
+        self.run(|s| async move { s.test(&config).await }).await
+    }
+}

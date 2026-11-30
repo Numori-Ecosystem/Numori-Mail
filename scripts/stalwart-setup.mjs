@@ -15,9 +15,9 @@
  *
  *   alex@example.org   numori-dev-alex      seeded with sample mail
  *   sam@example.org    numori-dev-sam
- *   contract-a@ … contract-f@…              used by the contract tests (IMAP,
- *                                           POP3, JMAP), which empty them on
- *                                           every run
+ *   contract-a@ … contract-l@…              used by the contract tests (IMAP,
+ *                                           POP3, JMAP, the mail core), which
+ *                                           empty them on every run
  *
  * Connect with IMAP localhost:10993, SMTP localhost:10465, POP3
  * localhost:10995 (all implicit TLS, self-signed certificate), or JMAP at
@@ -83,6 +83,11 @@ export const STALWART = {
       pass: 'numori-contract-f',
       description: 'JMAP contract tests (emptied each run)',
     },
+    // The Rust mail core's IMAP and POP3 contracts (mail-core/).
+    { name: 'contract-i', pass: 'numori-contract-i', description: 'Mail core IMAP contract tests' },
+    { name: 'contract-j', pass: 'numori-contract-j', description: 'Mail core IMAP contract tests' },
+    { name: 'contract-k', pass: 'numori-contract-k', description: 'Mail core POP3 contract tests' },
+    { name: 'contract-l', pass: 'numori-contract-l', description: 'Mail core POP3 contract tests' },
   ],
 }
 
