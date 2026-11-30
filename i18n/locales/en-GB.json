@@ -44,9 +44,11 @@
     "a11y": {
       "unread": "Unread",
       "flagged": "Flagged",
-      "attachment": "Has attachments"
+      "attachment": "Has attachments",
+      "checked": "Selected"
     },
-    "loadingOlder": "Loading older messages"
+    "loadingOlder": "Loading older messages",
+    "selectedCount": "{count} selected | {count} selected"
   },
   "reader": {
     "label": "Message",
@@ -113,6 +115,81 @@
     "PROTOCOL_ERROR": "The mail server sent a reply Numori Mail did not understand."
   },
   "offline": {
-    "banner": "You’re offline. Showing the mail saved on this device."
+    "banner": "You’re offline. Showing the mail saved on this device; changes are sent when you reconnect."
+  },
+  "actions": {
+    "verb": {
+      "read": "Mark as read",
+      "unread": "Mark as unread",
+      "flag": "Flag",
+      "unflag": "Remove flag",
+      "archive": "Archive",
+      "trash": "Move to Bin",
+      "destroy": "Delete permanently",
+      "junk": "Mark as junk",
+      "notJunk": "Not junk",
+      "move": "Move"
+    },
+    "done": {
+      "read": "Marked as read | {count} marked as read",
+      "unread": "Marked as unread | {count} marked as unread",
+      "flag": "Flagged | {count} flagged",
+      "unflag": "Flag removed | Flag removed from {count}",
+      "archive": "Archived | {count} archived",
+      "trash": "Moved to Bin | {count} moved to Bin",
+      "destroy": "Deleted permanently | {count} deleted permanently",
+      "junk": "Moved to Junk | {count} moved to Junk",
+      "notJunk": "Moved to Inbox | {count} moved to Inbox",
+      "move": "Moved to {folder} | {count} moved to {folder}"
+    },
+    "undo": "Undo",
+    "undone": "Undone",
+    "tooLate": "Too late to undo: the server already has the change.",
+    "dropped": "A change could not be made on the server and was reverted. {reason}",
+    "problem": {
+      "noDestination": "“{action}” isn’t available: this account has no folder for it.",
+      "crossAccount": "Messages can only be moved between folders of the same account."
+    },
+    "moveTo": "Move to…",
+    "back": "Back",
+    "menuLabel": "Message actions",
+    "toolbar": "Message actions",
+    "confirmDestroy": {
+      "title": "Delete permanently? | Delete {count} messages permanently?",
+      "body": "This message will be removed from the server. You can undo for a few seconds afterwards. | These messages will be removed from the server. You can undo for a few seconds afterwards.",
+      "confirm": "Delete permanently",
+      "cancel": "Cancel"
+    }
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "close": "Close",
+    "then": "then",
+    "or": "or",
+    "groups": {
+      "navigate": "Move around",
+      "select": "Select",
+      "act": "Act on messages",
+      "app": "App"
+    },
+    "commands": {
+      "next": "Next message",
+      "previous": "Previous message",
+      "open": "Open message",
+      "goInbox": "Go to Inbox",
+      "toggleCheck": "Select or deselect message",
+      "extend": "Extend selection",
+      "selectAll": "Select all",
+      "clearSelection": "Clear selection",
+      "archive": "Archive",
+      "trash": "Move to Bin",
+      "destroy": "Delete permanently",
+      "junk": "Junk or not junk",
+      "toggleFlag": "Flag or unflag",
+      "toggleRead": "Mark as read or unread",
+      "move": "Move to folder",
+      "undo": "Undo",
+      "help": "Show keyboard shortcuts"
+    }
   }
 }

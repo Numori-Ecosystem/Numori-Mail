@@ -17,6 +17,7 @@
         :multiple-accounts="mailbox.multipleAccounts.value"
         :statuses="sync.statuses.value"
         @select-view="onSelectView"
+        @move-messages="onDropMessages"
       >
         <template v-if="isDev" #footer>
           <div class="space-y-1">
@@ -92,7 +93,23 @@
         :label="$t('layout.resizeList')"
       >
         <template #start>
-          <MailMessageList v-bind="listProps" @select="mailbox.select" @load-more="mailbox.loadMore" />
+          <MailMessageList
+            ref="listRef"
+            v-bind="listProps"
+            v-model:checked-ids="checked"
+            @select="mailbox.select"
+            @load-more="mailbox.loadMore"
+            @contextmenu="openMenu"
+          >
+            <template v-if="checked.size" #actions>
+              <MailActionBar
+                :messages="checkedMessages"
+                :roles="rolesOf(checkedMessages)"
+                @action="(type) => act(type, [...checked])"
+                @move="(event) => openMoveMenu([...checked], event)"
+              />
+            </template>
+          </MailMessageList>
         </template>
         <template #end>
           <MailReader
@@ -103,7 +120,16 @@
             :error="bodyError"
             :empty-description="readerEmptyDescription"
             @retry="loadBody"
-          />
+          >
+            <template v-if="mailbox.selectedMessage.value" #actions>
+              <MailActionBar
+                :messages="[mailbox.selectedMessage.value]"
+                :roles="rolesOf([mailbox.selectedMessage.value])"
+                @action="(type) => act(type, [mailbox.selectedId.value])"
+                @move="(event) => openMoveMenu([mailbox.selectedId.value], event)"
+              />
+            </template>
+          </MailReader>
         </template>
       </UiSplitPane>
 
@@ -119,17 +145,71 @@
           show-back
           @back="closeReader"
           @retry="loadBody"
-        />
+        >
+          <template #actions>
+            <MailActionBar
+              :messages="[mailbox.selectedMessage.value]"
+              :roles="rolesOf([mailbox.selectedMessage.value])"
+              @action="(type) => act(type, [mailbox.selectedId.value])"
+              @move="(event) => openMoveMenu([mailbox.selectedId.value], event)"
+            />
+          </template>
+        </MailReader>
         <MailMessageList
           v-else
+          ref="listRef"
           v-bind="listProps"
+          v-model:checked-ids="checked"
           @select="openOnMobile"
           @open="openOnMobile"
           @load-more="mailbox.loadMore"
-        />
+          @contextmenu="openMenu"
+        >
+          <template v-if="checked.size" #actions>
+            <MailActionBar
+              :messages="checkedMessages"
+              :roles="rolesOf(checkedMessages)"
+              @action="(type) => act(type, [...checked])"
+              @move="(event) => openMoveMenu([...checked], event)"
+            />
+          </template>
+        </MailMessageList>
       </template>
       </div>
     </div>
+
+    <MailMessageMenu
+      :show="menu.show"
+      :x="menu.x"
+      :y="menu.y"
+      :messages="menuMessages"
+      :roles="rolesOf(menuMessages)"
+      :folders="menuFolders"
+      :start-with-folders="menu.foldersOnly"
+      @action="onMenuAction"
+      @move="onMenuMove"
+      @close="closeMenu"
+    />
+    <MailShortcutsHelp :show="helpOpen" :mod-label="modLabel" @close="helpOpen = false" />
+    <UiPrompt
+      :show="!!pendingDestroy"
+      icon="mdi:delete-forever-outline"
+      confirm-color="red"
+      :title="$t('actions.confirmDestroy.title', { count: pendingDestroy?.length ?? 1 }, pendingDestroy?.length ?? 1)"
+      :confirm-label="$t('actions.confirmDestroy.confirm')"
+      :cancel-label="$t('actions.confirmDestroy.cancel')"
+      @close="pendingDestroy = null"
+      @confirm="confirmDestroy"
+    >
+      <p>{{ $t('actions.confirmDestroy.body', pendingDestroy?.length ?? 1) }}</p>
+    </UiPrompt>
+    <UiToast
+      :toasts="toast.toasts.value"
+      position="bottom"
+      :dismiss-label="$t('shortcuts.close')"
+      @action="toast.runAction"
+      @dismiss="toast.dismiss"
+    />
   </UiAppShell>
 </template>
 
@@ -156,15 +236,19 @@ const { t } = useI18n()
 const colorMode = useColorMode()
 const isDev = import.meta.dev
 
-// The engine follows the accounts the mailbox reads; the mailbox writes flag
-// changes back through the engine. `sync` is assigned before any message can
-// be opened, so the late binding is safe.
+// The engine follows the accounts the mailbox reads; opening a message marks
+// it read through the action queue, which the engine's sessions carry to the
+// servers. `sync` and `actions` are assigned before any message can be
+// opened, so the late binding is safe.
 let sync = null
+let actions = null
 const mailbox = useMailbox({
-  writeFlags: (ids, change) => sync.setFlags(ids, change),
+  markRead: (ids) => actions.perform('read', ids, { silent: true }),
   fetchOlder: (view, count) => sync.loadOlder(view, count),
 })
 sync = useSyncEngine(mailbox.accounts)
+actions = useActions(sync)
+const toast = useToast()
 
 // Keep the open folder live (IDLE) and refresh it when it is opened.
 watch(
@@ -193,6 +277,23 @@ const onSelectView = (view) => {
   mailbox.selectView(view)
   readerOpen.value = false
 }
+
+// ── Multiple selection ──
+const listRef = ref(null)
+const checked = ref(new Set())
+watch(mailbox.currentViewKey, () => {
+  checked.value = new Set()
+})
+// Messages that leave the view (moved, deleted, synced away) leave the selection.
+watch(mailbox.messages, (messages) => {
+  if (!checked.value.size) return
+  const present = new Set(messages.map((m) => m.id))
+  const kept = [...checked.value].filter((id) => present.has(id))
+  if (kept.length !== checked.value.size) checked.value = new Set(kept)
+})
+const messagesById = computed(() => new Map(mailbox.messages.value.map((m) => [m.id, m])))
+const messagesFor = (ids) => ids.map((id) => messagesById.value.get(id)).filter(Boolean)
+const checkedMessages = computed(() => messagesFor([...checked.value]))
 
 // ── List ──
 const listSubtitle = computed(() => {
@@ -226,7 +327,9 @@ const emptyTitle = computed(() => {
 const listProps = computed(() => ({
   messages: mailbox.messages.value,
   title: mailbox.viewTitle.value,
-  subtitle: listSubtitle.value,
+  subtitle: checked.value.size
+    ? t('list.selectedCount', { count: checked.value.size }, checked.value.size)
+    : listSubtitle.value,
   selectedId: mailbox.selectedId.value,
   accountsById: mailbox.accountsById.value,
   showAccount: mailbox.view.value.type === 'smart' && mailbox.multipleAccounts.value,
@@ -272,6 +375,199 @@ watch(readerOpen, (open) => {
     backId = null
   }
 })
+
+// ── Actions ──
+// What a command acts on: the multiple selection when there is one, otherwise
+// the open message.
+const targetIds = () =>
+  checked.value.size ? [...checked.value] : mailbox.selectedId.value ? [mailbox.selectedId.value] : []
+
+/** Roles of the folders these messages are in. */
+const rolesOf = (messages) => [
+  ...new Set(messages.map((m) => mailbox.foldersById.value.get(m.folderId)?.role ?? null)),
+]
+
+const FLAG_ACTIONS = new Set(['read', 'unread', 'flag', 'unflag'])
+const pendingDestroy = ref(null)
+
+/**
+ * The message to open once these leave the list: the next one below the open
+ * message that is not among them, else the nearest one above.
+ */
+function nextAfter(ids) {
+  const list = mailbox.messages.value
+  const gone = new Set(ids)
+  const from = list.findIndex((m) => m.id === mailbox.selectedId.value)
+  if (from < 0 || !gone.has(list[from].id)) return mailbox.selectedId.value
+  for (let i = from + 1; i < list.length; i++) if (!gone.has(list[i].id)) return list[i].id
+  for (let i = from - 1; i >= 0; i--) if (!gone.has(list[i].id)) return list[i].id
+  return null
+}
+
+/**
+ * Run a command on messages. Commands that depend on where the messages are
+ * resolve here: Delete in Bin deletes permanently (after asking), Junk in
+ * Junk means "not junk", and the toggles pick their direction from the
+ * messages' state.
+ *
+ * @param {string} command An action type, or toggleFlag / toggleRead.
+ * @param {string[]} [ids]
+ * @param {object} [options] Passed to useActions().perform.
+ */
+async function act(command, ids = targetIds(), options = {}) {
+  const messages = messagesFor(ids)
+  if (!messages.length) return
+  const roles = rolesOf(messages)
+  const allIn = (role) => roles.length > 0 && roles.every((r) => r === role)
+  let type = command
+  if (type === 'toggleFlag') type = messages.every((m) => m.flagged) ? 'unflag' : 'flag'
+  if (type === 'toggleRead') type = messages.some((m) => m.unread) ? 'read' : 'unread'
+  if (type === 'trash' && allIn('trash')) type = 'destroy'
+  if (type === 'junk' && allIn('junk')) type = 'notJunk'
+  if (type === 'archive' && allIn('archive')) return
+  const targets = messages.map((m) => m.id)
+  if (type === 'destroy') {
+    pendingDestroy.value = targets
+    return
+  }
+  await perform(type, targets, options)
+}
+
+async function perform(type, ids, options = {}) {
+  const removes = !FLAG_ACTIONS.has(type)
+  const next = removes ? nextAfter(ids) : null
+  const done = await actions.perform(type, ids, options)
+  if (!done || !removes) return
+  checked.value = new Set()
+  if (next !== mailbox.selectedId.value) {
+    if (next) mailbox.select(next)
+    else {
+      mailbox.selectedId.value = null
+      readerOpen.value = false
+    }
+  }
+}
+
+function confirmDestroy() {
+  const ids = pendingDestroy.value
+  pendingDestroy.value = null
+  if (ids?.length) perform('destroy', ids)
+}
+
+// ── Context menu and folder picker ──
+const menu = reactive({ show: false, x: 0, y: 0, ids: [], foldersOnly: false })
+const menuMessages = computed(() => messagesFor(menu.ids))
+
+/**
+ * Folders the menu's messages can move to: those of their account, except
+ * the one they are all in. Messages from more than one account have none
+ * (moves stay within an account).
+ */
+const menuFolders = computed(() => {
+  const accountIds = new Set(menuMessages.value.map((m) => m.accountId))
+  if (accountIds.size !== 1) return []
+  const [accountId] = accountIds
+  const tree = mailbox.accountTrees.value.find((entry) => entry.account.id === accountId)
+  const current = new Set(menuMessages.value.map((m) => m.folderId))
+  const out = []
+  const walk = (nodes, prefix) => {
+    for (const node of nodes) {
+      const label = prefix ? `${prefix} / ${node.label}` : node.label
+      if (!(current.size === 1 && current.has(node.id))) out.push({ id: node.id, label, icon: node.icon })
+      if (node.children) walk(node.children, label)
+    }
+  }
+  walk(tree?.nodes ?? [], '')
+  return out
+})
+
+function openMenu({ ids, x, y }) {
+  Object.assign(menu, { show: true, x, y, ids, foldersOnly: false })
+}
+
+/** "Move to…": from a button (placed below it) or the V key (placed mid-screen). */
+function openMoveMenu(ids, event) {
+  if (!ids.length) return
+  const accounts = new Set(messagesFor(ids).map((m) => m.accountId))
+  if (accounts.size > 1) {
+    toast.show(t('actions.problem.crossAccount'), { type: 'warning', icon: 'mdi:alert-outline', duration: 4000 })
+    return
+  }
+  const rect = event?.currentTarget?.getBoundingClientRect?.()
+  const x = rect ? rect.right - 240 : Math.round(window.innerWidth / 2 - 120)
+  const y = rect ? rect.bottom + 4 : Math.round(window.innerHeight / 4)
+  Object.assign(menu, { show: true, x: Math.max(8, x), y, ids, foldersOnly: true })
+}
+
+function closeMenu() {
+  menu.show = false
+  listRef.value?.focus()
+}
+
+function onMenuAction(type) {
+  const ids = menu.ids
+  closeMenu()
+  act(type, ids)
+}
+
+function onMenuMove(folder) {
+  const ids = menu.ids
+  closeMenu()
+  perform('move', ids, { destination: folder.id, destinationName: folder.label })
+}
+
+function onDropMessages({ ids, folderId, label }) {
+  perform('move', ids, { destination: folderId, destinationName: label })
+}
+
+// ── Keyboard ──
+const helpOpen = ref(false)
+
+/** Move the open message up or down the list. */
+function step(delta) {
+  const list = mailbox.messages.value
+  if (!list.length) return
+  const index = list.findIndex((m) => m.id === mailbox.selectedId.value)
+  const next = index < 0 ? 0 : Math.min(list.length - 1, Math.max(0, index + delta))
+  if (list[next].id !== mailbox.selectedId.value) mailbox.select(list[next].id)
+}
+
+function toggleCheck() {
+  const id = mailbox.selectedId.value
+  if (!id) return
+  const next = new Set(checked.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  checked.value = next
+}
+
+const { modLabel } = useKeyboardShortcuts(
+  (command) => {
+    switch (command) {
+      case 'next':
+        return step(1)
+      case 'previous':
+        return step(-1)
+      case 'toggleCheck':
+        return toggleCheck()
+      case 'clearSelection':
+        if (checked.value.size) checked.value = new Set()
+        return
+      case 'goInbox':
+        return onSelectView({ type: 'smart', id: 'inbox' })
+      case 'undo':
+        return actions.undo()
+      case 'help':
+        helpOpen.value = true
+        return
+      case 'move':
+        return openMoveMenu(targetIds())
+      default:
+        return act(command)
+    }
+  },
+  { enabled: () => mailbox.hasAccounts.value && !menu.show && !pendingDestroy.value && !helpOpen.value },
+)
 
 // ── Message bodies ──
 // Bodies are downloaded when a message is opened. A failure (offline, the

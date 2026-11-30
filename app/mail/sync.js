@@ -40,6 +40,7 @@ import { folderKey, messageKey } from '~/db.js'
 import { detectRole, parentOf } from '~/utils/folders.js'
 import { MailError, MAIL_ERROR_CODES as E } from './errors.js'
 import { makePreview } from './mime/envelope.js'
+import { pendingFor } from './actions.js'
 
 /** Envelopes fetched for a folder the first time it is synced. */
 export const INITIAL_WINDOW = 500
@@ -208,8 +209,10 @@ export function createAccountSync({ db, account, transport }) {
         envelopes = await transport.fetchEnvelopes(path, { uids: fresh.slice(-INITIAL_WINDOW) })
       }
     }
+    // Changes the user made that the server has not heard about yet.
+    const pending = await pendingFor(db, id)
     const newRows = envelopes
-      .filter((e) => !cached.has(String(e.uid)))
+      .filter((e) => !cached.has(String(e.uid)) && !pending.removed.has(String(e.uid)))
       .map((e) => envelopeToRow(folder, e))
     result.added = newRows.length
 
@@ -232,7 +235,10 @@ export function createAccountSync({ db, account, transport }) {
     // Messages fetched just now already carry their current flags; CONDSTORE
     // reports them as changed too, which would count them twice.
     const fresh = new Set(newRows.map((r) => String(r.uid)))
-    flagStates = flagStates.filter((s) => !fresh.has(String(s.uid)))
+    flagStates = flagStates.filter(
+      (s) => !fresh.has(String(s.uid)) && !pending.flagged.has(String(s.uid)),
+    )
+    vanished = vanished.filter((uid) => !pending.removed.has(String(uid)))
 
     await db.transaction('rw', db.messages, db.bodies, db.folders, async () => {
       if (newRows.length) await db.messages.bulkPut(newRows)
@@ -260,8 +266,8 @@ export function createAccountSync({ db, account, transport }) {
         uidNext: status.uidNext,
         highestModseq: status.highestModseq,
         serverCount: status.messages,
-        unread: status.unseen,
-        total: status.messages,
+        unread: Math.max(0, status.unseen + pending.unread),
+        total: Math.max(0, status.messages + pending.total),
         lastSyncedAt: Date.now(),
       })
     })

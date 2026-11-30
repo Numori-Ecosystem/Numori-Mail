@@ -44,6 +44,8 @@
         :model-value="selectedFolderFor(account.id)"
         :expanded="expanded[account.id] ?? []"
         :label="$t('nav.foldersOf', { account: account.name })"
+        :droppable="acceptsMessages"
+        @drop="onDrop"
         @update:model-value="(folderId) => emit('select-view', { type: 'folder', folderId })"
         @update:expanded="(ids) => (expanded = { ...expanded, [account.id]: ids })"
       />
@@ -64,8 +66,13 @@
  * time; the per-account trees are there for when you want one mailbox on its
  * own. Folder expansion is remembered per account.
  *
+ * Folders accept messages dragged from the list (MIME type
+ * `application/x-numori-messages`, set by MailMessageList).
+ *
  * @emits {object} select-view — A view was chosen: `{ type: 'smart', id }` or
  *   `{ type: 'folder', folderId }`.
+ * @emits {{ ids: string[], folderId: string, label: string }} move-messages —
+ *   Messages were dropped on a folder.
  * @slot footer — Pinned below the folders.
  */
 import { SMART_VIEWS } from '~/utils/mailbox.js'
@@ -86,8 +93,24 @@ const props = defineProps({
   statuses: { type: Object, default: () => ({}) },
 })
 
-const emit = defineEmits(['select-view'])
+const emit = defineEmits(['select-view', 'move-messages'])
 const { t } = useI18n()
+
+const DRAG_TYPE = 'application/x-numori-messages'
+
+/** Only dragged messages can be dropped on a folder (not text, not files). */
+const acceptsMessages = (_node, event) => !!event?.dataTransfer?.types?.includes(DRAG_TYPE)
+
+function onDrop({ node, event }) {
+  let ids = []
+  try {
+    ids = JSON.parse(event.dataTransfer.getData(DRAG_TYPE) || '[]')
+  } catch {
+    return
+  }
+  if (!Array.isArray(ids) || !ids.length) return
+  emit('move-messages', { ids: ids.map(String), folderId: node.id, label: node.label })
+}
 
 const smartItems = computed(() =>
   SMART_VIEWS.filter((v) => v.id !== 'inbox' || props.multipleAccounts).map((v) => ({

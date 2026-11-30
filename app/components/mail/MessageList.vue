@@ -24,6 +24,7 @@
       :item-height="ROW_HEIGHT"
       role="listbox"
       item-role=""
+      multiselectable
       :label="title"
       :aria-activedescendant="activeRowId"
       class="min-h-0 flex-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500"
@@ -35,13 +36,16 @@
           :message="item"
           :row-id="rowIdOf(item.id)"
           :selected="item.id === selectedId"
+          :checked="checkedIds.has(item.id)"
           :account="accountsById.get(item.accountId)"
           :show-account="showAccount"
           :show-recipients="showRecipients"
           :set-size="messages.length"
           :pos-in-set="index + 1"
           :now="now.getTime()"
-          @select="choose(index)"
+          @select="onRowClick(index, $event)"
+          @contextmenu="onContextMenu(index, $event)"
+          @dragstart="onDragStart(index, $event)"
         />
       </template>
       <template #empty>
@@ -76,8 +80,18 @@
  * `aria-activedescendant` points at the selected row, so a screen reader
  * announces each message as you move.
  *
+ * Multiple selection: Cmd/Ctrl-click toggles a message, Shift-click selects a
+ * range, X toggles the current message, Shift with Up/Down extends, and
+ * Cmd/Ctrl+A selects everything loaded. The list reports the set through
+ * `update:checkedIds`; the page acts on it.
+ *
+ * Dragging a row (or the selection it belongs to) carries the message ids as
+ * `application/x-numori-messages`, which the sidebar's folders accept.
+ *
  * @emits {string} select — A message was chosen (its id).
  * @emits {string} open — Enter was pressed on the selected message.
+ * @emits {Set<string>} update:checkedIds — The multiple selection changed.
+ * @emits {{ ids: string[], x: number, y: number }} contextmenu — A row was right-clicked.
  * @emits {void} load-more — Scrolled near the end of the loaded page.
  * @slot actions — Header buttons beside the title.
  */
@@ -86,6 +100,8 @@ const props = defineProps({
   title: { type: String, required: true },
   subtitle: { type: String, default: '' },
   selectedId: { type: String, default: null },
+  /** The multiple selection. */
+  checkedIds: { type: Set, default: () => new Set() },
   accountsById: { type: Map, required: true },
   /** Mark each row with its account's colour (unified views). */
   showAccount: { type: Boolean, default: false },
@@ -100,7 +116,10 @@ const props = defineProps({
   viewKey: { type: String, default: '' },
 })
 
-const emit = defineEmits(['select', 'open', 'load-more'])
+const emit = defineEmits(['select', 'open', 'load-more', 'update:checkedIds', 'contextmenu'])
+
+/** MIME type for dragged messages; the sidebar accepts it. */
+const DRAG_TYPE = 'application/x-numori-messages'
 
 /** Row height in pixels. Fixed, as UiVirtualList requires. */
 const ROW_HEIGHT = 84
@@ -129,11 +148,93 @@ function choose(index) {
   listRef.value?.scrollToIndex(index)
 }
 
+// ── Multiple selection ──
+let anchor = null
+
+const setChecked = (ids) => emit('update:checkedIds', new Set(ids))
+
+function toggleChecked(index) {
+  const id = props.messages[index]?.id
+  if (!id) return
+  const next = new Set(props.checkedIds)
+  // Starting a multiple selection includes the message already open.
+  if (next.size === 0 && props.selectedId && props.selectedId !== id) next.add(props.selectedId)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  anchor = index
+  setChecked(next)
+}
+
+function checkRange(from, to) {
+  const [a, b] = from <= to ? [from, to] : [to, from]
+  setChecked(props.messages.slice(a, b + 1).map((m) => m.id))
+}
+
+function onRowClick(index, event) {
+  if (event?.metaKey || event?.ctrlKey) {
+    toggleChecked(index)
+    return
+  }
+  if (event?.shiftKey) {
+    checkRange(anchor ?? Math.max(0, selectedIndex.value), index)
+    return
+  }
+  anchor = index
+  if (props.checkedIds.size) setChecked([])
+  choose(index)
+}
+
+/** The ids an action on this row means: the selection it is part of, or just it. */
+function idsFor(index) {
+  const id = props.messages[index]?.id
+  return props.checkedIds.has(id) ? [...props.checkedIds] : [id]
+}
+
+function onContextMenu(index, event) {
+  if (!props.checkedIds.has(props.messages[index].id)) {
+    if (props.checkedIds.size) setChecked([])
+    choose(index)
+  }
+  emit('contextmenu', { ids: idsFor(index), x: event.clientX, y: event.clientY })
+}
+
+function onDragStart(index, event) {
+  const ids = idsFor(index)
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids))
+  event.dataTransfer.setData('text/plain', ids.length === 1 ? props.messages[index].subject : `${ids.length}`)
+}
+
 function onKeydown(event) {
-  if (event.altKey || event.ctrlKey || event.metaKey) return
   const last = props.messages.length - 1
   if (last < 0) return
   const current = selectedIndex.value
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+    event.preventDefault()
+    setChecked(props.messages.map((m) => m.id))
+    return
+  }
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    event.preventDefault()
+    const from = current < 0 ? 0 : current
+    const to = event.key === 'ArrowDown' ? Math.min(last, from + 1) : Math.max(0, from - 1)
+    if (anchor === null) anchor = from
+    checkRange(anchor, to)
+    emit('select', props.messages[to].id)
+    listRef.value?.scrollToIndex(to)
+    return
+  }
+  if (event.key === 'x' && current >= 0) {
+    event.preventDefault()
+    toggleChecked(current)
+    return
+  }
+  if (event.key === 'Escape' && props.checkedIds.size) {
+    event.preventDefault()
+    setChecked([])
+    return
+  }
   let next = null
   switch (event.key) {
     case 'ArrowDown':
@@ -160,6 +261,7 @@ function onKeydown(event) {
       return
   }
   event.preventDefault()
+  anchor = next
   choose(next)
 }
 

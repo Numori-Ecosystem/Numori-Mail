@@ -4,7 +4,7 @@
       <!-- dark:border-gray-700: on the gray-925 reader surface, gray-800 is the
            same colour as the background and the divider would vanish. -->
       <header class="shrink-0 border-b border-gray-200 px-4 py-4 sm:px-6 dark:border-gray-700">
-        <div class="flex items-start gap-2">
+        <div v-if="showBack || $slots.actions" class="-mt-2 mb-2 flex items-center gap-2">
           <UiButton
             v-if="showBack"
             variant="ghost"
@@ -16,6 +16,10 @@
           >
             <UiIcon name="mdi:arrow-left" class="size-5" />
           </UiButton>
+          <span class="flex-1" />
+          <slot name="actions" />
+        </div>
+        <div class="flex items-start gap-2">
           <h2 class="min-w-0 flex-1 text-lg font-semibold text-balance text-gray-900 dark:text-gray-50">
             {{ message.subject || $t('list.noSubject') }}
           </h2>
@@ -143,6 +147,7 @@
  * @emits {void} back — The back button was pressed (small screens).
  * @emits {void} retry — Try downloading the body again.
  * @emits {string} mailto — A mailto: link was activated (the full URL).
+ * @slot actions — Buttons for the open message, at the top right.
  */
 import { displayName, initialsOf } from '~/utils/address.js'
 import { formatFullDate } from '~/utils/format.js'

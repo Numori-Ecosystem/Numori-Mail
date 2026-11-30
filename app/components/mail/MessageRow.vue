@@ -6,13 +6,18 @@
     :aria-setsize="setSize"
     :aria-posinset="posInSet"
     :aria-label="accessibleLabel"
+    draggable="true"
     class="group relative flex h-full cursor-pointer gap-3 border-b border-gray-100 px-4 py-3 select-none dark:border-gray-800/70"
     :class="
-      selected
-        ? 'bg-primary-50 dark:bg-primary-400/10'
-        : 'hover:bg-gray-50 dark:hover:bg-gray-800/40'
+      checked
+        ? 'bg-primary-100/70 dark:bg-primary-400/20'
+        : selected
+          ? 'bg-primary-50 dark:bg-primary-400/10'
+          : 'hover:bg-gray-50 dark:hover:bg-gray-800/40'
     "
-    @click="emit('select')"
+    @click="emit('select', $event)"
+    @contextmenu.prevent="emit('contextmenu', $event)"
+    @dragstart="emit('dragstart', $event)"
   >
     <!-- Account mark, in unified views only -->
     <span
@@ -23,7 +28,14 @@
     />
 
     <div class="relative shrink-0 pt-0.5">
-      <UiAvatar size="sm" color="gray" :initials="initialsOf(person)" :alt="displayName(person)" />
+      <span
+        v-if="checked"
+        class="inline-flex size-8 items-center justify-center rounded-full bg-primary-600 text-white"
+        aria-hidden="true"
+      >
+        <UiIcon name="mdi:check" class="size-5" />
+      </span>
+      <UiAvatar v-else size="sm" color="gray" :initials="initialsOf(person)" :alt="displayName(person)" />
       <span
         v-if="message.unread"
         class="absolute -top-0.5 -left-0.5 size-2.5 rounded-full bg-primary-500 ring-2 ring-white dark:ring-gray-900"
@@ -71,7 +83,12 @@
  * accessible label reads the row the way a sighted user scans it — unread
  * state first — rather than in DOM order.
  *
- * @emits {void} select — The row was clicked.
+ * Rows can be dragged (onto a folder in the sidebar) and right-clicked for a
+ * menu; the list decides what those mean.
+ *
+ * @emits {MouseEvent} select — The row was clicked (the event carries the modifier keys).
+ * @emits {MouseEvent} contextmenu — The row was right-clicked.
+ * @emits {DragEvent} dragstart — The row started to be dragged.
  */
 import { displayName, formatAddressList, initialsOf } from '~/utils/address.js'
 import { formatListDate } from '~/utils/format.js'
@@ -82,6 +99,8 @@ const props = defineProps({
   /** Element id, referenced by the list's aria-activedescendant. */
   rowId: { type: String, required: true },
   selected: { type: Boolean, default: false },
+  /** Part of a multiple selection. */
+  checked: { type: Boolean, default: false },
   /** The message's account, for the colour mark. */
   account: { type: Object, default: null },
   /** Show the account mark (unified views). */
@@ -94,7 +113,7 @@ const props = defineProps({
   now: { type: Number, required: true },
 })
 
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'contextmenu', 'dragstart'])
 const { t, locale } = useI18n()
 
 const person = computed(() => (props.showRecipients ? props.message.to?.[0] : props.message.from))
@@ -110,6 +129,7 @@ const heading = computed(() => {
 
 const accessibleLabel = computed(() =>
   [
+    props.checked ? t('list.a11y.checked') : null,
     props.message.unread ? t('list.a11y.unread') : null,
     props.message.flagged ? t('list.a11y.flagged') : null,
     heading.value,

@@ -39,6 +39,9 @@
  * • outbox     — Messages waiting to be sent (offline compose).
  * • contacts   — Addresses seen or written to, for recipient suggestions.
  * • keys       — OpenPGP / S/MIME keys. Never synced to the Numori account.
+ * • actions    — Changes the user made that the server has not confirmed yet
+ *                (flags, moves, deletions), in order, so they survive a
+ *                restart and an offline spell. See app/mail/actions.js.
  * • preferences, appState — Key/value stores, as in Numori Notes.
  *
  * Adding a new Dexie version
@@ -74,6 +77,11 @@ export function createDb(name = DB_NAME) {
     keys: 'id, type, fingerprint',
     preferences: 'key',
     appState: 'key',
+  })
+
+  // ── Version 2 — the action queue ─────────────────────────────────────────
+  db.version(2).stores({
+    actions: 'id, accountId, folderId, runAfter, createdAt',
   })
 
   return db

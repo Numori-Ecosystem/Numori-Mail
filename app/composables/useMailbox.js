@@ -9,19 +9,20 @@
  */
 import db from '~/db.js'
 import { buildFolderTree } from '~/utils/folders.js'
-import { parseViewKey, queryView, setSeen, smartCounts, viewKey } from '~/utils/mailbox.js'
+import { parseViewKey, queryView, smartCounts, viewKey } from '~/utils/mailbox.js'
 
 /** Rows loaded per page of the message list. */
 const PAGE_SIZE = 200
 
 /**
  * @param {object} [options]
- * @param {(ids: string[], change: { add?: string[], remove?: string[] }) => Promise<void>} [options.writeFlags]
- *   Carries a local flag change to the server.
+ * @param {(ids: string[]) => Promise<unknown>} [options.markRead]
+ *   Marks messages read, locally at once and then on the server (the action
+ *   queue in app/mail/actions.js).
  * @param {(view: object, count: number) => Promise<number>} [options.fetchOlder]
  *   Fetches older messages from the server when the cache runs out.
  */
-export const useMailbox = ({ writeFlags = async () => {}, fetchOlder = async () => 0 } = {}) => {
+export const useMailbox = ({ markRead = async () => {}, fetchOlder = async () => 0 } = {}) => {
   const { t } = useI18n()
 
   // ── Accounts and folders ──
@@ -170,9 +171,9 @@ export const useMailbox = ({ writeFlags = async () => {}, fetchOlder = async () 
   )
 
   /**
-   * Open a message. Marks it read locally at once, then on the server. If the
-   * server write fails the next sync shows the server's state again, which is
-   * the honest outcome; the action queue makes this survive being offline.
+   * Open a message, and mark it read. The change goes through the action
+   * queue, so it shows at once and reaches the server even after an offline
+   * spell.
    *
    * @param {string | null} id
    */
@@ -181,8 +182,7 @@ export const useMailbox = ({ writeFlags = async () => {}, fetchOlder = async () 
     const message = messages.value.find((m) => m.id === id)
     if (!message?.unread) return
     if (view.value.type === 'smart' && view.value.id === 'unread') kept.value = [...kept.value, id]
-    await setSeen(db, [id], true)
-    writeFlags([id], { add: ['\\Seen'] }).catch((err) => console.warn('[mailbox] mark read', err))
+    await markRead([id]).catch((err) => console.warn('[mailbox] mark read', err))
   }
 
   const selectView = (next) => {

@@ -82,6 +82,23 @@ Notable changes to Numori Mail. The format follows
 - **Older mail on demand.** Scrolling past the cached messages fetches the
   next page from the server, for a single folder or across every inbox in
   the unified view.
+- **Message actions with Undo.** Archive, move to Bin, delete permanently,
+  junk / not junk, flag, read / unread and move to any folder. Each shows at
+  once and is queued (`app/mail/actions.js`): the queue survives restarts and
+  offline spells and reaches each server in order. Moves and deletions wait
+  five seconds first, so Undo (the toast button, Z or Cmd/Ctrl+Z) puts the
+  messages back without the server ever hearing. A change the server refuses
+  for good is reverted and the folder re-synced. Opening a message marks it
+  read through the same queue.
+- **Choosing more than one message.** Cmd/Ctrl-click, Shift-click, X,
+  Shift+Up/Down and Cmd/Ctrl+A; the list header then shows the count and the
+  action buttons. Right-click opens a menu of actions and a folder picker.
+  Messages can be dragged onto any folder in the sidebar.
+- **Keyboard shortcuts** for triage: E archive, # or Delete to Bin,
+  Shift+Delete delete permanently, ! junk, S flag, U read / unread, V move,
+  J / K next / previous, G then I for the inbox, ? for the full list. Each
+  button names its shortcut. In Bin, Delete asks before deleting permanently;
+  in Junk, ! means "not junk". After an action the next message opens.
 - Development services: PostgreSQL for the account API and a Stalwart mail
   server (IMAP, POP3, SMTP, JMAP) for local testing. `npm run dev:mail:setup`
   configures Stalwart, creates the development and contract-test users, and
