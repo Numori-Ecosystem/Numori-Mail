@@ -75,7 +75,7 @@
     "dompurify": "^3.5.0",
     "imapflow": "^2.12.2",
     "nodemailer": "^10.6.2",
-    "numori-ui": "^0.6.0",
+    "numori-ui": "^0.7.0",
     "nuxt": "^4.5.1",
     "postal-mime": "^4.2.1",
     "tailwind-merge": "^3.6.0",
