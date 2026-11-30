@@ -1,0 +1,104 @@
+<template>
+  <UiSidebar :label="$t('nav.mailboxes')">
+    <template #header>
+      <div class="flex items-center gap-2 px-1">
+        <span
+          class="inline-flex size-7 items-center justify-center rounded-lg bg-primary-500 text-sm font-bold text-white"
+          aria-hidden="true"
+          >n</span
+        >
+        <strong class="font-bold tracking-tight">{{ $t('app.name') }}</strong>
+      </div>
+    </template>
+
+    <!-- Views that span every account -->
+    <UiSidebarItem
+      v-for="smart in smartItems"
+      :key="smart.id"
+      :icon="smart.icon"
+      :active="currentViewKey === `smart:${smart.id}`"
+      :badge="counts[smart.id] || ''"
+      @click="emit('select-view', { type: 'smart', id: smart.id })"
+    >
+      {{ smart.label }}
+    </UiSidebarItem>
+
+    <!-- One section per account -->
+    <section
+      v-for="{ account, nodes } in accountTrees"
+      :key="account.id"
+      class="pt-5"
+      :aria-labelledby="`acc-${account.id}`"
+    >
+      <h2
+        :id="`acc-${account.id}`"
+        class="flex items-center gap-2 px-3 pb-1.5 text-xs font-semibold tracking-wide text-gray-400 uppercase dark:text-gray-500"
+        :title="account.email"
+      >
+        <span class="size-2 shrink-0 rounded-full" :class="accountColorClasses(account.color).dot" aria-hidden="true" />
+        <span class="truncate">{{ account.name }}</span>
+      </h2>
+      <UiTree
+        :nodes="nodes"
+        :model-value="selectedFolderFor(account.id)"
+        :expanded="expanded[account.id] ?? []"
+        :label="$t('nav.foldersOf', { account: account.name })"
+        @update:model-value="(folderId) => emit('select-view', { type: 'folder', folderId })"
+        @update:expanded="(ids) => (expanded = { ...expanded, [account.id]: ids })"
+      />
+    </section>
+
+    <template v-if="$slots.footer" #footer>
+      <slot name="footer" />
+    </template>
+  </UiSidebar>
+</template>
+
+<script setup>
+/**
+ * MailSidebar — the smart views spanning every account, then each account's
+ * folder tree.
+ *
+ * Smart views come first because they are what most people use most of the
+ * time; the per-account trees are there for when you want one mailbox on its
+ * own. Folder expansion is remembered per account.
+ *
+ * @emits {object} select-view — A view was chosen: `{ type: 'smart', id }` or
+ *   `{ type: 'folder', folderId }`.
+ * @slot footer — Pinned below the folders.
+ */
+import { SMART_VIEWS } from '~/utils/mailbox.js'
+import { accountColorClasses } from '~/utils/accountColors.js'
+
+const props = defineProps({
+  /** `[{ account, nodes }]` from useMailbox. */
+  accountTrees: { type: Array, required: true },
+  /** Unread / flagged counts per smart view. */
+  counts: { type: Object, required: true },
+  /** Current view key, e.g. `smart:inbox` or `folder:<id>`. */
+  currentViewKey: { type: String, required: true },
+  /** Folder id → folder, to tell which account a folder view belongs to. */
+  foldersById: { type: Map, required: true },
+  /** Whether there is more than one account; "All inboxes" only then. */
+  multipleAccounts: { type: Boolean, default: false },
+})
+
+const emit = defineEmits(['select-view'])
+const { t } = useI18n()
+
+const smartItems = computed(() =>
+  SMART_VIEWS.filter((v) => v.id !== 'inbox' || props.multipleAccounts).map((v) => ({
+    ...v,
+    label: t(`smart.${v.id}`),
+  })),
+)
+
+/** The folder selected in this account's tree, or null. */
+const selectedFolderFor = (accountId) => {
+  if (!props.currentViewKey.startsWith('folder:')) return null
+  const folderId = props.currentViewKey.slice(7)
+  return props.foldersById.get(folderId)?.accountId === accountId ? folderId : null
+}
+
+const expanded = usePreference('sidebar.expanded', {})
+</script>

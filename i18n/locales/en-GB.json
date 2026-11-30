@@ -6,12 +6,66 @@
     "openMenu": "Open navigation",
     "skipToContent": "Skip to content",
     "mailboxes": "Mailboxes",
-    "allInboxes": "All inboxes"
+    "foldersOf": "Folders in {account}"
+  },
+  "smart": {
+    "inbox": "All inboxes",
+    "unread": "Unread",
+    "flagged": "Flagged"
+  },
+  "folders": {
+    "inbox": "Inbox",
+    "drafts": "Drafts",
+    "sent": "Sent",
+    "archive": "Archive",
+    "junk": "Junk",
+    "trash": "Bin"
+  },
+  "layout": {
+    "resizeList": "Resize message list"
+  },
+  "list": {
+    "noSubject": "(no subject)",
+    "unknownSender": "Unknown sender",
+    "noRecipients": "No recipients",
+    "toRecipients": "To {list}",
+    "and": "and",
+    "others": "{count} other | {count} others",
+    "unreadCount": "{count} unread | {count} unread",
+    "flaggedCount": "{count} flagged | {count} flagged",
+    "subtitleUnread": "{account} · {count} unread | {account} · {count} unread",
+    "allRead": "All read",
+    "empty": {
+      "inbox": "Nothing in your inboxes",
+      "unread": "No unread mail",
+      "flagged": "Nothing flagged",
+      "folder": "This folder is empty"
+    },
+    "a11y": {
+      "unread": "Unread",
+      "flagged": "Flagged",
+      "attachment": "Has attachments"
+    }
+  },
+  "reader": {
+    "label": "Message",
+    "back": "Back to messages",
+    "to": "To",
+    "cc": "Cc",
+    "notDownloaded": "This message has not been downloaded yet.",
+    "empty": {
+      "title": "No message selected",
+      "description": "Choose a message to read it here. Use the arrow keys or J and K to move through the list."
+    }
   },
   "empty": {
     "noAccounts": {
       "title": "No accounts yet",
       "description": "Add the mailbox you already have. Numori Mail talks to it directly from this device."
     }
+  },
+  "dev": {
+    "loadSamples": "Load sample mailboxes",
+    "removeSamples": "Remove sample mailboxes"
   }
 }

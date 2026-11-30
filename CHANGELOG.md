@@ -10,5 +10,22 @@ Notable changes to Numori Mail. The format follows
 - **Project scaffold.** Nuxt 4 SPA in the `app/` layout, Numori UI, Tailwind 4,
   offline icons, en-GB locale, light and dark themes, ESLint, Prettier, Husky
   and Vitest, mirroring Numori Notes.
+- **Three-pane mail layout.** Smart views that span every account (All
+  inboxes, Unread, Flagged), then each account's folder tree; a virtualised
+  message list; and a reading pane. Below the `md` breakpoint the list and
+  the reader take turns, with Back (button, gesture or Android back) between
+  them. The list width, the current view and expanded folders are remembered.
+- **Keyboard-first list.** Up / Down or K / J move through messages and open
+  each in the reader, Home / End jump to the ends, Enter opens on small screens.
+  Focus stays on the list and screen readers hear each message as you move.
+- **Accounts together or apart.** The unified views mark each message with its
+  account's colour; any single folder of any account is one click away.
+- **Local mail cache** (`app/db.js`, Dexie): accounts, folders, messages,
+  bodies, outbox, contacts and keys, with folder unread counters kept in step
+  in the same transaction as flag changes.
+- Opening a message marks it read. In the Unread view it stays listed until
+  you leave the view, rather than vanishing from under the reader.
+- Sample mailboxes for development (two accounts, about 1,100 messages, all at
+  reserved `example.*` domains), behind a button shown only in `npm run dev`.
 - Development services: PostgreSQL for the account API and a Stalwart mail
   server (IMAP, POP3, SMTP, JMAP) for local testing.
