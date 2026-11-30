@@ -31,7 +31,7 @@ protocols need, so a web version would require our servers to relay your mail.
 | IMAP, SMTP          | Desktop. Phones next (Rust mail core).                           |
 | POP3                | Desktop. Phones next (Rust mail core).                           |
 | JMAP                | Desktop. Phones next (the same JavaScript, over native HTTPS).   |
-| Exchange (EWS)      | On-premises Exchange Server only                                 |
+| Exchange (EWS)      | Desktop, for on-premises Exchange Server. Phones next.           |
 | Exchange ActiveSync | Not yet — it needs a Microsoft licence. We plan to add it later. |
 
 Microsoft 365 and Outlook.com accounts connect over IMAP and SMTP with OAuth
@@ -41,6 +41,16 @@ POP3 reaches only the inbox, so a POP3 account has one folder; read and
 flagged marks are kept on the device (the server has nowhere to store them),
 and there is no Archive, Junk or moving. Mail stays on the server until you
 delete it. Choose IMAP when your provider offers both.
+
+Exchange accounts use Exchange Web Services: the EWS address is found from
+the email address and password (Autodiscover), or entered by hand. Sign-in
+is NTLM (bound to the TLS connection, as Exchange's Extended Protection
+requires) or Basic, whichever the server asks for; Kerberos is not
+supported. The server sends the mail and files the sent copy, Outlook's
+flags and "replied" marks are kept, and new mail arrives by push. Exchange
+writes messages out again from its own format when they are downloaded, so
+the bytes may differ from what was sent. Microsoft 365 accounts cannot use
+EWS any more.
 
 JMAP needs one `https://` address (often ending in `/.well-known/jmap`)
 instead of two servers, and sends without SMTP; the server files the sent
@@ -81,6 +91,25 @@ TLS with a self-signed certificate), and the management API on
 after the tests' deliberate wrong passwords, and raises its rate limits.
 
 STARTTLS is offered too, on IMAP 10143 and submission 10587.
+
+### Development Exchange server (optional)
+
+For the Exchange (EWS) transport, `docker-compose.exchange.yml` runs
+[Gromox](https://grommunio.com), grommunio's open-source Exchange-compatible
+server, built from grommunio's Debian packages (`dev/gromox`). It is large,
+so it is separate from `dev:db`:
+
+```bash
+npm run dev:exchange       # first start builds the image and takes a minute
+npm run dev:exchange:stop
+```
+
+EWS is at `https://127.0.0.1:11443/EWS/Exchange.asmx` (self-signed
+certificate), with users `ana@example.net` / `numori-dev-ana` and
+`ben@example.net` / `numori-dev-ben`, plus two the contract tests empty.
+The server delivers mail locally only: messages to other domains are refused.
+Gromox signs in with Basic; NTLM is tested against Microsoft's protocol test
+vectors and a small NTLM server in the test suite.
 
 ### Numori account (optional)
 

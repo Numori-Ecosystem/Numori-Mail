@@ -49,7 +49,10 @@
  *   (default true). False for POP3: flags then live only in the local cache,
  *   sync never overwrites them, and unread counts are counted locally.
  * @property {boolean} [sendStoresCopy] `send()` files the sent copy itself
- *   (JMAP submission), so the outbox does not append one to Sent.
+ *   (JMAP submission, EWS), so the outbox does not append one to Sent.
+ * @property {boolean} [exactRaw] `fetchRaw` returns the bytes that were
+ *   stored (default true). False for EWS: Exchange writes MIME out again
+ *   from its own format, so headers may be re-encoded or reordered.
  */
 
 /**

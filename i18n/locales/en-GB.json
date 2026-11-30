@@ -327,7 +327,7 @@
     "open": "Add account",
     "close": "Close",
     "unavailable": "Adding accounts works in the Numori Mail desktop app. The phone apps follow soon.",
-    "intro": "Numori Mail works with any email address that offers IMAP, POP3 or JMAP, which is almost all of them.",
+    "intro": "Numori Mail works with any email address that offers IMAP, POP3, JMAP or Exchange, which is almost all of them.",
     "yourName": "Your name",
     "yourNameHint": "Shown to the people you write to.",
     "email": "Email address",
@@ -411,7 +411,10 @@
       "tls": "A secure connection to {server} couldn’t be made.",
       "sessionUrl": "Enter an address that starts with https://.",
       "noJmap": "No JMAP service answered at this address.",
-      "jmapNoSending": "Signed in, but this server doesn’t let JMAP apps send mail."
+      "jmapNoSending": "Signed in, but this server doesn’t let JMAP apps send mail.",
+      "ewsNotFound": "No Exchange server answered for this address. Enter its EWS address, which your IT department can give you.",
+      "noEws": "No Exchange Web Services answered at this address.",
+      "ews365": "This is Microsoft 365, which no longer allows Exchange Web Services. Microsoft sign-in, which these accounts need, is coming soon."
     },
     "protocol": "Protocol",
     "incomingPop3": "Incoming mail (POP3)",
@@ -420,7 +423,14 @@
     "jmapHint": "JMAP is the newer protocol: new mail arrives at once and sending needs no separate server. Choose the other if signing in fails.",
     "jmapServer": "JMAP server",
     "sessionUrl": "Address",
-    "sessionUrlHint": "The https:// address your provider gives for JMAP, often ending in /.well-known/jmap."
+    "sessionUrlHint": "The https:// address your provider gives for JMAP, often ending in /.well-known/jmap.",
+    "ewsServer": "Exchange server",
+    "ewsUrl": "EWS address",
+    "ewsUrlHint": "Leave it empty to find it from your email address. It usually ends in /EWS/Exchange.asmx.",
+    "ewsUsernameHint": "Your email address, or DOMAIN\\username if your company uses those.",
+    "ewsHint": "Exchange keeps Outlook's folders, read marks and flags, and sends through the company server. Choose the other if signing in fails.",
+    "ewsAutomatic": "found from your address",
+    "ewsNote": "For an Exchange server your company runs. Microsoft 365 and Outlook.com accounts will connect with Microsoft sign-in instead (coming soon): Microsoft switched Exchange Web Services off for them."
   },
   "search": {
     "label": "Search mail",
@@ -549,7 +559,8 @@
       "removeTitle": "Remove {name}?",
       "removeBody": "Its mail, drafts and anything not yet sent are deleted from this device. The mailbox itself, on the server, is not touched; you can add it again at any time.",
       "keep": "Keep it",
-      "jmap": "JMAP"
+      "jmap": "JMAP",
+      "ews": "Exchange (EWS)"
     },
     "about": {
       "description": "Numori Mail",

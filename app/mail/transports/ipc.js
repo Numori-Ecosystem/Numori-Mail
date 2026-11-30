@@ -43,6 +43,8 @@ function configOf(account) {
       trustedCertificate: s.trustedCertificate || undefined,
       // JMAP
       ...(s.sessionUrl ? { sessionUrl: s.sessionUrl } : {}),
+      // EWS
+      ...(s.ewsUrl ? { ewsUrl: s.ewsUrl } : {}),
     }
   return {
     protocol: account.protocol,

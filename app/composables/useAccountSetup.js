@@ -42,11 +42,14 @@ const blankServer = (kind) => ({
   security: 'tls',
   username: '',
   trustedCertificate: null,
-  // JMAP: one HTTPS address replaces both servers.
-  ...(kind === 'incoming' ? { sessionUrl: '' } : {}),
+  // JMAP and EWS: one HTTPS address replaces both servers.
+  ...(kind === 'incoming' ? { sessionUrl: '', ewsUrl: '' } : {}),
 })
 
-/** The host and port of a JMAP session URL, or null when it is not https://. */
+/** Protocols with a single HTTPS endpoint, and the field holding its URL. */
+export const HTTP_PROTOCOLS = { jmap: 'sessionUrl', ews: 'ewsUrl' }
+
+/** The host and port of an https:// URL (JMAP, EWS), or null. */
 export function jmapEndpoint(url) {
   try {
     const parsed = new URL(String(url ?? '').trim())
@@ -63,6 +66,12 @@ export function jmapEndpoint(url) {
  */
 const preferJmap = (found) => !!found?.jmap && (found.jmapVia === 'srv' || !found.incoming)
 
+/** Exchange (EWS) when the domain has its own Exchange server and no IMAP was found. */
+const preferEws = (found) => !!found?.exchange && !found.incoming && !found.jmap
+
+/** Microsoft's own hosts, where EWS is switched off. */
+export const isExchangeOnline = (url) =>
+  /(^|\.)(office365\.com|outlook\.com|office\.com)$/i.test(jmapEndpoint(url)?.host ?? '')
 export const useAccountSetup = () => {
   const bridge = platformMail()
   const available = !!bridge?.discover
@@ -72,7 +81,7 @@ export const useAccountSetup = () => {
     name: '',
     email: '',
     password: '',
-    /** 'imap', 'pop3' or 'jmap'. */
+    /** 'imap', 'pop3', 'jmap' or 'ews'. */
     protocol: 'imap',
     discovery: null,
     provider: null,
@@ -112,6 +121,8 @@ export const useAccountSetup = () => {
   }
 
   const parts = computed(() => splitAddress(state.email))
+  /** Further EWS addresses Autodiscover gave, tried when the first is unreachable. */
+  let ewsAlternates = []
 
   /** Step 1 → 2: look the address up. */
   async function lookUp() {
@@ -145,11 +156,10 @@ export const useAccountSetup = () => {
     state.incoming.sessionUrl = found?.jmap ?? ''
     if (!state.incoming.username) state.incoming.username = parts.value.email
     if (preferJmap(found)) state.protocol = 'jmap'
+    else if (preferEws(found)) state.protocol = 'ews'
     state.accountName = state.provider?.name ?? parts.value.domain
     state.step =
-      state.protocol === 'jmap' || (found?.incoming && found?.outgoing) || state.provider
-        ? 'password'
-        : 'manual'
+      isHttp.value || (found?.incoming && found?.outgoing) || state.provider ? 'password' : 'manual'
   }
 
   /** The provider can be used with a password (normal, app password or bridge). */
@@ -158,13 +168,17 @@ export const useAccountSetup = () => {
   )
 
   const isJmap = computed(() => state.protocol === 'jmap')
+  const isEws = computed(() => state.protocol === 'ews')
+  /** One HTTPS endpoint for reading and sending (JMAP, EWS). */
+  const isHttp = computed(() => Object.hasOwn(HTTP_PROTOCOLS, state.protocol))
+  const endpointUrl = () => state.incoming[HTTP_PROTOCOLS[state.protocol]] ?? ''
 
-  /** Every setting needed to sign in is there. */
-  const complete = computed(() =>
-    isJmap.value
-      ? !!jmapEndpoint(state.incoming.sessionUrl)
-      : !!state.incoming.host && !!state.outgoing.host,
-  )
+  /** Every setting needed to sign in is there. An empty EWS address is looked up. */
+  const complete = computed(() => {
+    if (isEws.value) return !endpointUrl().trim() || !!jmapEndpoint(endpointUrl())
+    if (isJmap.value) return !!jmapEndpoint(state.incoming.sessionUrl)
+    return !!state.incoming.host && !!state.outgoing.host
+  })
 
   /** The account's servers as saved (and as sent to the sign-in test). */
   function servers() {
@@ -175,12 +189,13 @@ export const useAccountSetup = () => {
       username: s.username.trim(),
       ...(s.trustedCertificate ? { trustedCertificate: s.trustedCertificate } : {}),
     })
-    if (isJmap.value) {
-      const sessionUrl = state.incoming.sessionUrl.trim()
+    if (isHttp.value) {
+      const field = HTTP_PROTOCOLS[state.protocol]
+      const url = endpointUrl().trim()
       return {
         incoming: {
-          sessionUrl,
-          ...jmapEndpoint(sessionUrl),
+          [field]: url,
+          ...jmapEndpoint(url),
           security: 'tls',
           username: state.incoming.username.trim(),
           ...(state.incoming.trustedCertificate
@@ -214,7 +229,37 @@ export const useAccountSetup = () => {
     const from = state.step
     state.step = 'testing'
     state.test = { incoming: null, outgoing: null }
-    const response = await bridge.test(config()).catch((error) => ({ ok: false, error }))
+    // Exchange without an address: ask Autodiscover, with the password.
+    if (isEws.value && !endpointUrl().trim()) {
+      const found = await bridge
+        .autodiscover({
+          email: parts.value.email,
+          username: state.incoming.username.trim() || parts.value.email,
+          password: state.password,
+          trustedCertificate: state.incoming.trustedCertificate || undefined,
+        })
+        .catch((error) => ({ ok: false, error }))
+      if (!found?.ok) {
+        const code = found?.error?.code
+        if (code === 'AUTH_FAILED')
+          state.test = { incoming: { ok: false, error: found.error }, outgoing: null }
+        else state.error = 'ewsNotFound'
+        state.step = 'manual'
+        return
+      }
+      state.incoming.ewsUrl = found.value.ewsUrls[0]
+      ewsAlternates = found.value.ewsUrls.slice(1)
+    }
+    let response = await bridge.test(config()).catch((error) => ({ ok: false, error }))
+    // Autodiscover may list an internal address first; try the others.
+    while (
+      isEws.value &&
+      ewsAlternates.length &&
+      ['CONNECT_FAILED', 'TIMEOUT'].includes(response.value?.incoming?.error?.code)
+    ) {
+      state.incoming.ewsUrl = ewsAlternates.shift()
+      response = await bridge.test(config()).catch((error) => ({ ok: false, error }))
+    }
     if (!response.ok) {
       state.error = response.error?.code ?? 'generic'
       state.step = from === 'testing' ? 'password' : from
@@ -226,8 +271,8 @@ export const useAccountSetup = () => {
       state.step = 'done'
       return
     }
-    // JMAP has one server: its certificate problem is the incoming one.
-    const tlsFailures = (isJmap.value ? ['incoming'] : ['incoming', 'outgoing']).filter(
+    // JMAP and EWS have one server: its certificate problem is the incoming one.
+    const tlsFailures = (isHttp.value ? ['incoming'] : ['incoming', 'outgoing']).filter(
       (k) => state.test[k].error?.code === 'TLS_ERROR' && !state[k].trustedCertificate,
     )
     if (tlsFailures.length) {
@@ -239,10 +284,12 @@ export const useAccountSetup = () => {
       }
     }
     // A wrong password goes back to the password; anything else to the settings.
-    // (JMAP checks sending only once signed in, so then only sign-in counts.)
-    const checked = isJmap.value && !incoming.ok ? [incoming] : [incoming, outgoing]
+    // (JMAP and EWS check sending only once signed in, so then only sign-in counts.)
+    const checked = isHttp.value && !incoming.ok ? [incoming] : [incoming, outgoing]
     const auth = checked.every((r) => r.ok || r.error?.code === 'AUTH_FAILED')
-    state.step = auth && from !== 'manual' ? 'password' : 'manual'
+    // Exchange usernames are often DOMAIN\user rather than the address, so a
+    // refused sign-in there goes where the username can be changed.
+    state.step = auth && from !== 'manual' && !isEws.value ? 'password' : 'manual'
   }
 
   /** Read the certificates of the servers that failed on TLS. */
@@ -250,8 +297,8 @@ export const useAccountSetup = () => {
     const seen = new Map()
     for (const kind of kinds) {
       const s =
-        kind === 'incoming' && isJmap.value
-          ? { ...jmapEndpoint(state.incoming.sessionUrl), security: 'tls' }
+        kind === 'incoming' && isHttp.value
+          ? { ...jmapEndpoint(endpointUrl()), security: 'tls' }
           : state[kind]
       const response = await bridge
         .probeCertificate({
@@ -315,8 +362,8 @@ export const useAccountSetup = () => {
       identities: [
         { id: crypto.randomUUID(), name: state.name.trim(), email: p.email, signature: '' },
       ],
-      // A JMAP server files the sent copy as part of sending.
-      saveSentCopy: !state.provider?.savesSent && !isJmap.value,
+      // JMAP and EWS servers file the sent copy as part of sending.
+      saveSentCopy: !state.provider?.savesSent && !isHttp.value,
       sortOrder: accounts.length,
       createdAt: now,
       updatedAt: now,
@@ -337,6 +384,8 @@ export const useAccountSetup = () => {
     parts,
     canUsePassword,
     isJmap,
+    isEws,
+    isHttp,
     complete,
     reset,
     lookUp,
@@ -346,11 +395,13 @@ export const useAccountSetup = () => {
     /** Switch the incoming protocol, moving a default port with it. */
     setProtocol(protocol) {
       const s = state.incoming
-      if (protocol !== 'jmap' && state.protocol !== 'jmap') {
+      const http = (p) => Object.hasOwn(HTTP_PROTOCOLS, p)
+      if (!http(protocol) && !http(state.protocol)) {
         const from = portsFor('incoming', state.protocol)[s.security]
         if (s.port === from) s.port = portsFor('incoming', protocol)[s.security]
       }
       if (protocol === 'jmap' && !s.sessionUrl) s.sessionUrl = state.discovery?.jmap ?? ''
+      if (!s.username) s.username = parts.value?.email ?? ''
       state.protocol = protocol
       s.trustedCertificate = null
       state.test = { incoming: null, outgoing: null }
@@ -368,7 +419,7 @@ export const useAccountSetup = () => {
         state.step = state.returnTo
         return
       }
-      const found = state.discovery?.incoming || state.discovery?.jmap
+      const found = state.discovery?.incoming || state.discovery?.jmap || state.discovery?.exchange
       state.step = state.step === 'manual' && found ? 'password' : 'email'
     },
   }

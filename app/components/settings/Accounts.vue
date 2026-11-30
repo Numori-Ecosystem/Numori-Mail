@@ -89,8 +89,8 @@
         </section>
 
         <!-- Sending -->
-        <!-- A JMAP server files sent mail itself. -->
-        <UiListMenu v-if="current.protocol !== 'jmap'" :label="$t('settings.accounts.sending')" preset="settings" class="mt-8">
+        <!-- JMAP and Exchange servers file sent mail themselves. -->
+        <UiListMenu v-if="!singleEndpoint" :label="$t('settings.accounts.sending')" preset="settings" class="mt-8">
           <UiListMenuItem icon="mdi:send-check-outline" :hint="$t('settings.accounts.sentCopyHint')" :toggle="current.saveSentCopy !== false" @update:toggle="patch({ saveSentCopy: $event })">
             {{ $t('settings.accounts.sentCopy') }}
             <template #suffix><UiToggle :model-value="current.saveSentCopy !== false" readonly /></template>
@@ -101,14 +101,14 @@
         <section class="mt-8" aria-labelledby="servers-heading">
           <h4 id="servers-heading" class="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $t('settings.accounts.servers') }}</h4>
           <dl class="divide-y divide-gray-100 rounded-xl border border-gray-200 text-sm dark:divide-gray-800 dark:border-gray-700">
-            <div v-if="current.protocol === 'jmap'" class="px-4 py-3">
-              <dt class="text-xs text-gray-500 dark:text-gray-400">{{ $t('settings.accounts.jmap') }}</dt>
-              <dd class="mt-0.5 font-mono text-xs break-all text-gray-800 dark:text-gray-200">{{ current.incoming?.sessionUrl }} · {{ current.incoming?.username }}</dd>
+            <div v-if="singleEndpoint" class="px-4 py-3">
+              <dt class="text-xs text-gray-500 dark:text-gray-400">{{ $t(`settings.accounts.${current.protocol}`) }}</dt>
+              <dd class="mt-0.5 font-mono text-xs break-all text-gray-800 dark:text-gray-200">{{ current.incoming?.sessionUrl ?? current.incoming?.ewsUrl }} · {{ current.incoming?.username }}</dd>
               <dd v-if="current.incoming?.trustedCertificate" class="mt-1 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
                 <UiIcon name="mdi:shield-key-outline" class="size-3.5" aria-hidden="true" />{{ $t('settings.accounts.pinned') }}
               </dd>
             </div>
-            <div v-for="kind in current.protocol === 'jmap' ? [] : ['incoming', 'outgoing']" :key="kind" class="px-4 py-3">
+            <div v-for="kind in singleEndpoint ? [] : ['incoming', 'outgoing']" :key="kind" class="px-4 py-3">
               <dt class="text-xs text-gray-500 dark:text-gray-400">{{ kind === 'incoming' && current.protocol === 'pop3' ? $t('setup.incomingPop3') : $t(`setup.${kind}`) }}</dt>
               <dd class="mt-0.5 font-mono text-xs text-gray-800 dark:text-gray-200">
                 {{ current[kind]?.host }}:{{ current[kind]?.port }} · {{ current[kind]?.security === 'tls' ? $t('setup.tls') : $t('setup.starttls') }} · {{ current[kind]?.username }}
@@ -185,6 +185,8 @@ const { t } = useI18n()
 
 const selectedId = ref(null)
 const current = computed(() => props.accounts.find((a) => a.id === selectedId.value) ?? null)
+/** One HTTPS address for reading and sending (JMAP, Exchange). */
+const singleEndpoint = computed(() => ['jmap', 'ews'].includes(current.value?.protocol))
 watch(current, (now, before) => {
   if (now?.id !== before?.id) {
     newPassword.value = ''

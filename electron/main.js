@@ -6,7 +6,7 @@
  * links open in the browser, and one instance runs at a time.
  *
  * Added for a mail client:
- *   • The mail transports (IMAP, POP3, SMTP, JMAP) run here, behind the allowlisted IPC
+ *   • The mail transports (IMAP, POP3, SMTP, JMAP, EWS) run here, behind the allowlisted IPC
  *     API in mail/sessions.js. The renderer has no Node and no sockets.
  *   • The renderer is sandboxed, cannot navigate away from the app, cannot
  *     open windows, and is refused every permission (camera, notifications
@@ -15,6 +15,7 @@
  */
 import { app, BrowserWindow, shell, ipcMain, protocol, net, Menu, session } from 'electron'
 import { join, normalize } from 'node:path'
+import dns from 'node:dns/promises'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { CSP_HEADER, buildCsp } from './csp.js'
@@ -23,6 +24,8 @@ import { createImapTransport } from './mail/imap.js'
 import { createPop3Transport } from './mail/pop3.js'
 import { createJmapTransport } from '../app/mail/transports/jmap.js'
 import { createHttp } from './mail/http.js'
+import { createEwsTransport } from '../app/mail/transports/ews/ews.js'
+import { autodiscover } from '../app/mail/transports/ews/autodiscover.js'
 import { probeCertificate } from './mail/certificate.js'
 import { discoverAccount, testAccount } from './mail/setup.js'
 
@@ -40,11 +43,12 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 // ── Mail sessions ────────────────────────────────────────────────────────
-/** Protocol → transport. JMAP is the shared JavaScript one, given HTTPS from here. */
+/** Protocol → transport. JMAP and EWS are shared JavaScript, given HTTPS from here. */
 const FACTORIES = {
   imap: createImapTransport,
   pop3: createPop3Transport,
   jmap: (config) => createJmapTransport(config, { http: createHttp(config.incoming) }),
+  ews: (config) => createEwsTransport(config, { http: createHttp(config.incoming) }),
 }
 
 const mail = createMailSessions({
@@ -108,8 +112,8 @@ handle('mail:test', async (_owner, rawConfig) => {
   const config = sanitiseConfig(rawConfig)
   const factory =
     config && Object.hasOwn(FACTORIES, config.protocol) ? FACTORIES[config.protocol] : null
-  // JMAP sends over the same endpoint; the others need an outgoing server.
-  if (!config || !factory || (!config.outgoing && config.protocol !== 'jmap')) {
+  // JMAP and EWS send over the same endpoint; the others need an outgoing server.
+  if (!config || !factory || (!config.outgoing && !['jmap', 'ews'].includes(config.protocol))) {
     return {
       ok: false,
       error: { code: 'PROTOCOL_ERROR', message: 'Invalid account configuration' },
@@ -117,6 +121,36 @@ handle('mail:test', async (_owner, rawConfig) => {
   }
   try {
     return { ok: true, value: await testAccount(config, factory) }
+  } catch (error) {
+    return { ok: false, error: { code: error.code ?? 'PROTOCOL_ERROR', message: error.message } }
+  }
+})
+
+// Exchange Autodiscover: the EWS address of a mailbox, from the address and
+// password. Credentials go only to the user's own domain (autodiscover.js).
+handle('mail:autodiscover', async (_owner, request) => {
+  const { email, username, password, trustedCertificate } = request ?? {}
+  if (
+    typeof email !== 'string' ||
+    email.length > 320 ||
+    !/^[^@\s]+@[A-Za-z0-9.-]+$/.test(email) ||
+    typeof username !== 'string' ||
+    username.length > 320 ||
+    typeof password !== 'string' ||
+    password.length > 1024 ||
+    (trustedCertificate != null &&
+      (typeof trustedCertificate !== 'string' || trustedCertificate.length > 20_000))
+  ) {
+    return { ok: false, error: { code: 'PROTOCOL_ERROR', message: 'Invalid request' } }
+  }
+  try {
+    const http = createHttp({ trustedCertificate: trustedCertificate || undefined })
+    const value = await autodiscover(
+      { email, username, password },
+      { http, resolveSrv: (name) => dns.resolveSrv(name).catch(() => []) },
+    )
+    http.close()
+    return { ok: true, value }
   } catch (error) {
     return { ok: false, error: { code: error.code ?? 'PROTOCOL_ERROR', message: error.message } }
   }

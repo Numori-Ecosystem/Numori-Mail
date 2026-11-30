@@ -24,6 +24,7 @@ export default {
     'app/mail/setup/discover.js',
     'app/mail/setup/providers.js',
     'app/mail/transports/jmap.js',
+    'app/mail/transports/ews/*.js',
     'package.json',
   ],
   protocols: [{ name: 'Email', schemes: ['mailto'] }],

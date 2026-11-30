@@ -44,6 +44,7 @@
             <p class="font-medium text-gray-900 dark:text-gray-100">{{ s.email }}</p>
             <p class="text-gray-500 dark:text-gray-400">{{ foundText }}</p>
             <p v-if="setup.isJmap.value" class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400">JMAP · {{ s.incoming.sessionUrl }}</p>
+            <p v-else-if="setup.isEws.value" class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400">Exchange · {{ s.incoming.ewsUrl || $t('setup.ewsAutomatic') }}</p>
             <p v-else-if="s.incoming.host" class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400">
               {{ s.incoming.host }}:{{ s.incoming.port }} · {{ s.outgoing.host }}:{{ s.outgoing.port }}
             </p>
@@ -51,7 +52,7 @@
           <UiButton variant="ghost" color="gray" size="xs" @click="setup.editSettings()">{{ $t('setup.edit') }}</UiButton>
         </div>
         <!-- The domain offers JMAP as well as IMAP (or POP3): let the user pick. -->
-        <UiFormField v-if="s.discovery?.jmap && s.discovery?.incoming" :label="$t('setup.connectWith')" :hint="setup.isJmap.value ? $t('setup.jmapHint') : ''">
+        <UiFormField v-if="choiceOptions.length > 1" :label="$t('setup.connectWith')" :hint="choiceHint">
           <UiSegmented :model-value="s.protocol" block size="sm" :options="choiceOptions" @update:model-value="setup.setProtocol($event)" />
         </UiFormField>
         <UiAlert v-if="s.protocol === 'pop3'" color="blue" icon="mdi:information-outline">{{ $t('setup.pop3Note') }}</UiAlert>
@@ -107,10 +108,26 @@
               { value: 'imap', label: 'IMAP' },
               { value: 'pop3', label: 'POP3' },
               { value: 'jmap', label: 'JMAP' },
+              { value: 'ews', label: 'Exchange' },
             ]"
             @update:model-value="setup.setProtocol($event)"
           />
         </UiFormField>
+        <!-- Exchange: the EWS address, or found from the email address -->
+        <fieldset v-if="setup.isEws.value" class="space-y-3">
+          <legend class="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $t('setup.ewsServer') }}</legend>
+          <UiFormField :label="$t('setup.ewsUrl')" :hint="$t('setup.ewsUrlHint')" :error="ewsUrlError">
+            <UiInput v-model="s.incoming.ewsUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://mail.example.com/EWS/Exchange.asmx" />
+          </UiFormField>
+          <UiFormField :label="$t('setup.username')" :hint="$t('setup.ewsUsernameHint')">
+            <UiInput v-model="s.incoming.username" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          </UiFormField>
+          <p v-if="httpTestError" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ httpTestError }}</p>
+          <p v-else-if="s.test.incoming?.ok && s.test.outgoing?.ok" class="flex items-center gap-1 text-sm text-success-700 dark:text-success-300">
+            <UiIcon name="mdi:check" class="size-4" aria-hidden="true" />{{ $t('setup.serverOk') }}
+          </p>
+        </fieldset>
+        <UiAlert v-if="setup.isEws.value" color="blue" icon="mdi:information-outline">{{ $t('setup.ewsNote') }}</UiAlert>
         <UiAlert v-if="s.protocol === 'pop3'" color="blue" icon="mdi:information-outline">{{ $t('setup.pop3Note') }}</UiAlert>
         <!-- JMAP: one address for reading and sending -->
         <fieldset v-if="setup.isJmap.value" class="space-y-3">
@@ -121,12 +138,12 @@
           <UiFormField :label="$t('setup.username')">
             <UiInput v-model="s.incoming.username" autocomplete="off" autocapitalize="off" spellcheck="false" />
           </UiFormField>
-          <p v-if="jmapTestError" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ jmapTestError }}</p>
+          <p v-if="httpTestError" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ httpTestError }}</p>
           <p v-else-if="s.test.incoming?.ok && s.test.outgoing?.ok" class="flex items-center gap-1 text-sm text-success-700 dark:text-success-300">
             <UiIcon name="mdi:check" class="size-4" aria-hidden="true" />{{ $t('setup.serverOk') }}
           </p>
         </fieldset>
-        <fieldset v-for="kind in setup.isJmap.value ? [] : ['incoming', 'outgoing']" :key="kind" class="space-y-3">
+        <fieldset v-for="kind in setup.isHttp.value ? [] : ['incoming', 'outgoing']" :key="kind" class="space-y-3">
           <legend class="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
             {{ kind === 'incoming' && s.protocol === 'pop3' ? $t('setup.incomingPop3') : $t(`setup.${kind}`) }}
           </legend>
@@ -243,7 +260,7 @@
  * @emits {void} close
  */
 import { ACCOUNT_COLORS, accountColorClasses } from '~/utils/accountColors.js'
-import { jmapEndpoint } from '~/composables/useAccountSetup.js'
+import { isExchangeOnline, jmapEndpoint } from '~/composables/useAccountSetup.js'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -305,23 +322,41 @@ const generalError = computed(() => {
   if (!s.error || ERRORS.has(s.error)) return ''
   if (s.error === 'noPassword') return t('setup.errors.noPassword')
   if (s.error === 'incomplete') return t('setup.errors.incomplete')
+  if (s.error === 'ewsNotFound') return t('setup.errors.ewsNotFound')
   const key = `errors.${s.error}`
   return t(key) === key ? t('errors.generic') : t(key)
 })
 
-/** Protocols to choose between on the password step. */
-const choiceOptions = computed(() => [
-  { value: 'jmap', label: 'JMAP' },
-  { value: s.discovery?.protocol ?? 'imap', label: (s.discovery?.protocol ?? 'imap').toUpperCase() },
-])
+/** Protocols the domain offers, to choose between on the password step. */
+const choiceOptions = computed(() => {
+  const d = s.discovery
+  return [
+    ...(d?.jmap ? [{ value: 'jmap', label: 'JMAP' }] : []),
+    ...(d?.exchange ? [{ value: 'ews', label: 'Exchange' }] : []),
+    ...(d?.incoming ? [{ value: d.protocol ?? 'imap', label: (d.protocol ?? 'imap').toUpperCase() }] : []),
+  ]
+})
+const choiceHint = computed(() =>
+  setup.isJmap.value ? t('setup.jmapHint') : setup.isEws.value ? t('setup.ewsHint') : '',
+)
+
+const ewsUrlError = computed(() => {
+  const url = s.incoming.ewsUrl?.trim()
+  if (!url) return ''
+  if (!jmapEndpoint(url)) return t('setup.errors.sessionUrl')
+  return isExchangeOnline(url) ? t('setup.errors.ews365') : ''
+})
 
 const sessionUrlError = computed(() =>
   s.incoming.sessionUrl?.trim() && !jmapEndpoint(s.incoming.sessionUrl) ? t('setup.errors.sessionUrl') : '',
 )
 
-/** A JMAP failure: signing in first; if that worked, sending. */
-const jmapTestError = computed(() => {
-  if (s.test.incoming?.error?.code === 'UNSUPPORTED') return t('setup.errors.noJmap')
+/** A JMAP or Exchange failure: signing in first; if that worked, sending. */
+const httpTestError = computed(() => {
+  if (s.test.incoming?.error?.code === 'UNSUPPORTED') {
+    if (!setup.isEws.value) return t('setup.errors.noJmap')
+    return isExchangeOnline(s.incoming.ewsUrl) ? t('setup.errors.ews365') : t('setup.errors.noEws')
+  }
   if (s.test.incoming?.error) return testError('incoming')
   if (s.test.outgoing?.error?.code === 'UNSUPPORTED') return t('setup.errors.jmapNoSending')
   return s.test.outgoing?.error ? testError('outgoing') : ''
@@ -330,7 +365,9 @@ const jmapTestError = computed(() => {
 function testError(kind) {
   const error = s.test[kind]?.error
   if (!error) return ''
-  const endpoint = setup.isJmap.value ? jmapEndpoint(s.incoming.sessionUrl) : s[kind]
+  const endpoint = setup.isHttp.value
+    ? jmapEndpoint(setup.isEws.value ? s.incoming.ewsUrl : s.incoming.sessionUrl)
+    : s[kind]
   const server = `${endpoint?.host}:${endpoint?.port}`
   switch (error.code) {
     case 'AUTH_FAILED':

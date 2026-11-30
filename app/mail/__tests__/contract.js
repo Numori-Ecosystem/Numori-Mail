@@ -205,6 +205,15 @@ export function defineTransportContract(name, setup) {
       const [env] = await t.fetchEnvelopes('INBOX', { last: 1 })
       const fetched = await t.fetchRaw('INBOX', env.uid)
       expect(fetched).toBeInstanceOf(Uint8Array)
+      if (caps().exactRaw === false) {
+        // Exchange stores messages as MAPI and writes MIME out again: the
+        // headers that matter and the text must survive, not the bytes.
+        const out = decoder.decode(fetched)
+        expect(out).toMatch(/^Subject: Contract message 20\r?$/m)
+        expect(out).toMatch(/Message-ID:\s*<contract-20@example\.com>/i)
+        expect(out).toContain('Needle-20')
+        return
+      }
       expect(decoder.decode(fetched).replace(/\r\n/g, '\n')).toBe(
         decoder.decode(raw).replace(/\r\n/g, '\n'),
       )
@@ -359,9 +368,14 @@ export function defineTransportContract(name, setup) {
     it(
       'sends raw bytes to the given recipients',
       when('send')(async () => {
-        const raw = sampleMessage(80)
         const to = ctx.recipient ?? 'someone@example.com'
         const from = ctx.sender ?? 'user@example.org'
+        // From the account's own address (Exchange refuses to send as anyone
+        // else), to the recipient (Exchange sends to the headers' addresses).
+        const raw = sampleMessage(80, {
+          from: { name: 'Sender', address: from },
+          to: [{ name: 'Recipient', address: to }],
+        })
         const result = await t.send(raw, { from, to: [to] })
         expect(result.accepted).toEqual([to])
         const sent = await eventually(async () => {

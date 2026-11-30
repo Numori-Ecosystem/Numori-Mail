@@ -29,7 +29,7 @@ import { toMailError } from './errors.js'
 const isPath = (v) => typeof v === 'string' && v.length > 0 && v.length <= 1024
 const isUid = (v) =>
   (typeof v === 'number' && Number.isInteger(v) && v >= 0) ||
-  (typeof v === 'string' && v.length <= 256)
+  (typeof v === 'string' && v.length <= 1024)
 const isUids = (v) => Array.isArray(v) && v.length <= 100_000 && v.every(isUid)
 const isBytes = (v) => v instanceof Uint8Array && v.byteLength <= 150 * 1024 * 1024
 const isFlags = (v) =>
@@ -100,14 +100,15 @@ function validServer(s) {
 }
 
 /**
- * A JMAP session URL: https only, no credentials in it. The host and port the
- * certificate probe and the account list show are taken from it.
+ * An HTTP-based server (JMAP session URL, EWS URL): https only, no
+ * credentials in the URL. The host and port the certificate probe and the
+ * account list show are taken from it.
  */
-function jmapServer(s) {
-  if (!s || typeof s.sessionUrl !== 'string' || s.sessionUrl.length > 2048) return null
+function httpServer(s, field) {
+  if (!s || typeof s[field] !== 'string' || s[field].length > 2048) return null
   let url
   try {
-    url = new URL(s.sessionUrl)
+    url = new URL(s[field])
   } catch {
     return null
   }
@@ -117,7 +118,7 @@ function jmapServer(s) {
   if (typeof s.username !== 'string' || s.username.length > 320) return null
   if (!isCertificate(s.trustedCertificate)) return null
   return {
-    sessionUrl: url.href,
+    [field]: url.href,
     host,
     port: Number(url.port || 443),
     security: 'tls',
@@ -125,6 +126,9 @@ function jmapServer(s) {
     trustedCertificate: s.trustedCertificate || undefined,
   }
 }
+
+/** Protocols with one HTTPS endpoint for everything, sending included. */
+const HTTP_PROTOCOLS = { jmap: 'sessionUrl', ews: 'ewsUrl' }
 
 /** Only the fields a transport needs survive into the main process. */
 export function sanitiseConfig(config) {
@@ -136,9 +140,8 @@ export function sanitiseConfig(config) {
     auth.method === 'oauth2'
       ? { method: 'oauth2', accessToken: String(auth.accessToken ?? '') }
       : { method: 'password', password: String(auth.password ?? '') }
-  // JMAP: one HTTPS endpoint for everything, sending included.
-  if (protocol === 'jmap') {
-    const server = jmapServer(incoming)
+  if (Object.hasOwn(HTTP_PROTOCOLS, protocol)) {
+    const server = httpServer(incoming, HTTP_PROTOCOLS[protocol])
     return server ? { protocol, incoming: server, outgoing: null, auth: cleanAuth } : null
   }
   if (!validServer(incoming)) return null

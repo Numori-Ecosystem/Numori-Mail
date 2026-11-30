@@ -212,6 +212,33 @@ describe('discover', () => {
     expect(result.jmapVia).toBe('srv')
   })
 
+  it('notices an Exchange server of the domain, but not Microsoft 365', async () => {
+    const own = await discover(
+      'ana@example.org',
+      fakeNet({ jmap: ['https://autodiscover.example.org/autodiscover/autodiscover.xml'] }),
+    )
+    expect(own.exchange).toBe(true)
+    const bySrv = await discover(
+      'ana@example.org',
+      fakeNet({
+        srv: {
+          '_autodiscover._tcp.example.org': [
+            { name: 'mail.example.org', port: 443, priority: 0, weight: 0 },
+          ],
+        },
+      }),
+    )
+    expect(bySrv.exchange).toBe(true)
+    const m365 = await discover(
+      'ana@example.org',
+      fakeNet({
+        jmap: ['https://autodiscover.example.org/autodiscover/autodiscover.xml'],
+        mx: { 'example.org': ['example-org.mail.protection.outlook.com'] },
+      }),
+    )
+    expect(m365.exchange).toBe(false)
+  })
+
   it('notes a JMAP endpoint that merely answers at /.well-known/jmap', async () => {
     const net = fakeNet({ jmap: ['https://example.org/.well-known/jmap'] })
     const result = await discover('ana@example.org', net)

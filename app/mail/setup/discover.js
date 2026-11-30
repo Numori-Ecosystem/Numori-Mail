@@ -201,6 +201,8 @@ const server = (template, parts) =>
  * @property {{ host: string, port: number, security: string, username: string } | null} outgoing
  * @property {boolean} oauthOffered The servers accept OAuth (from autoconfig).
  * @property {string | null} jmap A JMAP session URL the domain advertises.
+ * @property {boolean} exchange The domain runs its own Exchange server
+ *   (Autodiscover answers), reachable over EWS.
  * @property {'srv' | 'wellKnown' | null} jmapVia How it was found: a DNS SRV
  *   record is a deliberate announcement; an answer at /.well-known/jmap may
  *   be any web server's catch-all.
@@ -230,10 +232,12 @@ export async function discover(email, net) {
       oauthOffered: false,
       jmap: null,
       jmapVia: null,
+      exchange: false,
     }
   const { domain } = parts
   let jmap = null
   let jmapVia = null
+  let exchange = false
   const result = (source, provider, incoming, outgoing, extra = {}) => ({
     source,
     protocol: 'imap',
@@ -243,6 +247,7 @@ export async function discover(email, net) {
     oauthOffered: false,
     jmap,
     jmapVia,
+    exchange,
     ...extra,
   })
 
@@ -256,18 +261,33 @@ export async function discover(email, net) {
     `https://autoconfig.${domain}/mail/config-v1.1.xml?emailaddress=${encodeURIComponent(parts.email)}`,
     `https://${domain}/.well-known/autoconfig/mail/config-v1.1.xml`,
   ]
-  const [autoconfigs, imaps, imap, submissions, submission, jmapSrv, mx, pop3s] = await Promise.all(
-    [
-      Promise.all(autoconfigUrls.map((u) => net.fetchText(u).catch(() => null))),
-      net.resolveSrv(`_imaps._tcp.${domain}`).catch(() => []),
-      net.resolveSrv(`_imap._tcp.${domain}`).catch(() => []),
-      net.resolveSrv(`_submissions._tcp.${domain}`).catch(() => []),
-      net.resolveSrv(`_submission._tcp.${domain}`).catch(() => []),
-      net.resolveSrv(`_jmap._tcp.${domain}`).catch(() => []),
-      net.resolveMx(domain).catch(() => []),
-      net.resolveSrv(`_pop3s._tcp.${domain}`).catch(() => []),
-    ],
-  )
+  const [
+    autoconfigs,
+    imaps,
+    imap,
+    submissions,
+    submission,
+    jmapSrv,
+    mx,
+    pop3s,
+    autodiscoverSrv,
+    autodiscoverHost,
+  ] = await Promise.all([
+    Promise.all(autoconfigUrls.map((u) => net.fetchText(u).catch(() => null))),
+    net.resolveSrv(`_imaps._tcp.${domain}`).catch(() => []),
+    net.resolveSrv(`_imap._tcp.${domain}`).catch(() => []),
+    net.resolveSrv(`_submissions._tcp.${domain}`).catch(() => []),
+    net.resolveSrv(`_submission._tcp.${domain}`).catch(() => []),
+    net.resolveSrv(`_jmap._tcp.${domain}`).catch(() => []),
+    net.resolveMx(domain).catch(() => []),
+    net.resolveSrv(`_pop3s._tcp.${domain}`).catch(() => []),
+    net.resolveSrv(`_autodiscover._tcp.${domain}`).catch(() => []),
+    net.exists
+      ? net
+          .exists(`https://autodiscover.${domain}/autodiscover/autodiscover.xml`)
+          .catch(() => false)
+      : false,
+  ])
 
   const jmapTarget = bestSrv(jmapSrv)
   if (jmapTarget) {
@@ -282,6 +302,11 @@ export async function discover(email, net) {
   }
 
   const mxProvider = providerForMx(mx)
+  // An Exchange server of the domain's own (Autodiscover answers). Microsoft
+  // 365 has Autodiscover too, but no EWS any more: its MX says which it is.
+  exchange =
+    (bestSrv(autodiscoverSrv) !== null || autodiscoverHost === true) &&
+    !['microsoft365', 'outlook'].includes(mxProvider?.id)
 
   for (const xml of autoconfigs) {
     const config = xml ? parseAutoconfig(xml) : null

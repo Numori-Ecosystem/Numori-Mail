@@ -1,0 +1,75 @@
+# An Exchange-compatible server for developing and testing the EWS transport:
+# Gromox, grommunio's open-source groupware server (https://grommunio.com),
+# which implements Exchange Web Services. Opt-in, because it is large:
+#
+#   npm run dev:exchange       # build (first time) and start it
+#
+# EWS:  https://127.0.0.1:11443/EWS/Exchange.asmx (self-signed certificate)
+# SMTP: 127.0.0.1:11024, local delivery straight into a mailbox (the tests).
+# IMAP: 127.0.0.1:11993 (reading only: APPEND crashes this build's midb,
+#       which is why the tests deliver over SMTP).
+# Users (all @example.net): ana / numori-dev-ana, ben / numori-dev-ben, and
+# contract-g, contract-h for the contract tests, which empty them.
+#
+# It is built from grommunio's Debian packages (dev/gromox), because their
+# published image is amd64 only and does not run under emulation.
+name: numori-mail-exchange
+
+services:
+  gromox-db:
+    image: mariadb:11
+    container_name: numori-mail-gromox-db
+    environment:
+      MARIADB_ROOT_PASSWORD: numori-dev-gromox-root
+      MARIADB_DATABASE: grommunio
+      MARIADB_USER: grommunio
+      MARIADB_PASSWORD: numori-dev-gromox
+    volumes:
+      - gromox_mysql:/var/lib/mysql
+    networks: [gromox]
+    healthcheck:
+      test: ['CMD-SHELL', 'mariadb --user=grommunio --password=numori-dev-gromox -e "SELECT 1"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  gromox:
+    build: ./dev/gromox
+    image: numori-mail-gromox-dev
+    container_name: numori-mail-gromox
+    hostname: exchange.example.net
+    # Gromox's daemons talk to each other over ::1, which the resolver only
+    # offers when the container has an IPv6 address of its own.
+    networks: [gromox]
+    environment:
+      FQDN: exchange.example.net
+      DOMAIN: example.net
+      MYSQL_HOST: gromox-db
+      MYSQL_USER: grommunio
+      MYSQL_PASS: numori-dev-gromox
+      MYSQL_DB: grommunio
+      GROMOX_USERS: >-
+        ana:numori-dev-ana ben:numori-dev-ben
+        contract-g:numori-contract-g contract-h:numori-contract-h
+    volumes:
+      - gromox_data:/var/lib/gromox
+      - gromox_tls:/etc/gromox/tls
+    ports:
+      - '11443:10443' # HTTPS: EWS, Autodiscover
+      - '11993:2993' # IMAPS
+      - '11024:24' # local delivery (SMTP, no TLS): how the tests deliver mail
+    depends_on:
+      gromox-db:
+        condition: service_healthy
+
+networks:
+  gromox:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: fd00:6e75:6d6f::/64
+
+volumes:
+  gromox_mysql:
+  gromox_data:
+  gromox_tls:

@@ -252,6 +252,30 @@ Notable changes to Numori Mail. The format follows
 - `npm run dev:mail:setup` stops the development Stalwart banning the host
   after the contract tests' deliberate wrong passwords, lifts an earlier ban,
   and raises its rate limits, which repeated test runs used to hit.
+- **Exchange accounts** (desktop) over Exchange Web Services, for
+  on-premises Exchange Server. The wizard finds the EWS address with
+  Autodiscover from the email address and password, or takes it by hand, and
+  accepts `DOMAIN\user` usernames. Exchange's own folders (without Outlook's
+  Outbox), read state, Outlook flags and "replied"/"forwarded" marks are used;
+  the server sends and files the sent copy, Bcc included; new mail arrives by
+  streaming notifications. The wizard offers Exchange when a domain has its
+  own Autodiscover. Microsoft 365 addresses are turned away with an
+  explanation, as Microsoft switched EWS off there; Exchange ActiveSync, which
+  needs a Microsoft licence, is still planned.
+- NTLMv2 sign-in (`app/mail/transports/ews/ntlm.js`), bound to the TLS
+  certificate for Exchange's Extended Protection, one handshake per
+  connection; checked against the MS-NLMP test vectors and an NTLM test
+  server. MD4 and MD5 are written out, as Node 22 and WebViews lack MD4.
+- The main process's HTTPS client keeps a request channel on one connection
+  (NTLM signs in connections, not requests) and reports the server
+  certificate's RFC 5929 hash.
+- An Exchange-compatible development server (`npm run dev:exchange`):
+  grommunio's Gromox built from its Debian packages, since the published
+  image is amd64 only and does not run under emulation. EWS contract tests
+  run against it.
+- The contract suite allows a transport whose downloaded MIME is rewritten by
+  the server (`capabilities.exactRaw: false`), and its send test now sends
+  from the account's own address to the recipient it checks.
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail
