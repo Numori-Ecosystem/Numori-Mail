@@ -211,6 +211,23 @@ Notable changes to Numori Mail. The format follows
 - Changing or recovering the Numori password deletes the server's copy,
   which the old password encrypted; devices upload theirs again under the new
   key once signed in. Deleting the Numori account deletes it too.
+- **POP3 accounts** (desktop), for providers that offer nothing else. The
+  inbox only; mail stays on the server until you delete it. Read and flagged
+  marks are kept on the device, and sync never resets them. Archive, Junk
+  and moving are not offered; Delete deletes (with the usual Undo). New mail
+  is checked every few minutes, as POP3 has no push. Sending uses the
+  account's SMTP server. The wizard finds POP3 only when a domain offers no
+  IMAP (autoconfig, `_pop3s` SRV), and manual settings let you choose it,
+  with a note on what POP3 cannot do. Self-signed certificates over STLS can
+  be trusted as for IMAP.
+- The POP3 client is the app's own (`electron/mail/pop3client.js`): the npm
+  client decodes messages as text, which corrupts 8-bit mail, and has no
+  STLS. It keeps message bytes exactly, undoes dot-stuffing, refuses line
+  breaks in credentials, and never falls back to plain text when STARTTLS
+  was chosen. The transport passes the shared contract against Stalwart.
+- SMTP sending is shared by the IMAP and POP3 transports (`electron/mail/smtp.js`).
+- The development Stalwart has two more contract-test users, so the IMAP and
+  POP3 contracts can run at the same time.
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail

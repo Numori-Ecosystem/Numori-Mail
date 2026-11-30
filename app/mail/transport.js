@@ -45,6 +45,9 @@
  * @property {boolean} append       Can store messages (Drafts, Sent).
  * @property {boolean} send         Can send (SMTP, JMAP submission, EWS).
  * @property {boolean} manageFolders Create, rename and delete folders.
+ * @property {boolean} [serverFlags] The server stores read/flagged state
+ *   (default true). False for POP3: flags then live only in the local cache,
+ *   sync never overwrites them, and unread counts are counted locally.
  */
 
 /**

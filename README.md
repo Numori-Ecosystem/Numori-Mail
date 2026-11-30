@@ -28,14 +28,21 @@ protocols need, so a web version would require our servers to relay your mail.
 
 | Protocol            | Status                                                           |
 | ------------------- | ---------------------------------------------------------------- |
-| IMAP, SMTP          | Planned for the first release                                    |
-| POP3                | Planned for the first release                                    |
+| Protocol            | Status                                                           |
+| ------------------- | ---------------------------------------------------------------- |
+| IMAP, SMTP          | Desktop. Phones next (Rust mail core).                           |
+| POP3                | Desktop. Phones next (Rust mail core).                           |
 | JMAP                | Planned for the first release                                    |
 | Exchange (EWS)      | On-premises Exchange Server only                                 |
 | Exchange ActiveSync | Not yet — it needs a Microsoft licence. We plan to add it later. |
 
-Microsoft 365 and Outlook.com accounts connect over IMAP and SMTP with OAuth.
-Microsoft starts blocking EWS in Exchange Online on 1 October 2026.
+Microsoft 365 and Outlook.com accounts connect over IMAP and SMTP with OAuth
+(planned). Microsoft blocks EWS in Exchange Online from 1 October 2026.
+
+POP3 reaches only the inbox, so a POP3 account has one folder; read and
+flagged marks are kept on the device (the server has nowhere to store them),
+and there is no Archive, Junk or moving. Mail stays on the server until you
+delete it. Choose IMAP when your provider offers both.
 
 ## Prerequisites
 

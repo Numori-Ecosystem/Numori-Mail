@@ -64,6 +64,8 @@ const props = defineProps({
   folders: { type: Array, default: () => [] },
   /** Open straight at the folder picker. */
   startWithFolders: { type: Boolean, default: false },
+  /** What the messages' accounts can do: `{ archive, junk, move }`. */
+  can: { type: Object, default: () => ({ archive: true, junk: true, move: true }) },
 })
 
 const emit = defineEmits(['action', 'move', 'close'])
@@ -103,9 +105,9 @@ const items = computed(() => {
       : { type: 'unread', icon: 'mdi:email-mark-as-unread', shortcut: 'U' },
     allFlagged ? { type: 'unflag', icon: 'mdi:flag-outline', shortcut: 'S' } : { type: 'flag', icon: 'mdi:flag', shortcut: 'S' },
   ]
-  if (!inRole('archive')) list.push({ type: 'archive', icon: 'mdi:archive-outline', shortcut: 'E' })
+  if (!inRole('archive') && props.can.archive) list.push({ type: 'archive', icon: 'mdi:archive-outline', shortcut: 'E' })
   if (inRole('junk')) list.push({ type: 'notJunk', icon: 'mdi:inbox-arrow-down-outline', shortcut: '!' })
-  else list.push({ type: 'junk', icon: 'mdi:alert-octagon-outline', shortcut: '!' })
+  else if (props.can.junk) list.push({ type: 'junk', icon: 'mdi:alert-octagon-outline', shortcut: '!' })
   if (inRole('trash')) list.push({ type: 'destroy', icon: 'mdi:delete-forever-outline', shortcut: '⌫', danger: true })
   else list.push({ type: 'trash', icon: 'mdi:delete-outline', shortcut: '⌫', danger: true })
   return list.map((item) => ({ ...item, label: t(`actions.verb.${item.type}`) }))

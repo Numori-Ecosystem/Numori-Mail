@@ -49,6 +49,7 @@
           </div>
           <UiButton variant="ghost" color="gray" size="xs" @click="setup.editSettings()">{{ $t('setup.edit') }}</UiButton>
         </div>
+        <UiAlert v-if="s.protocol === 'pop3'" color="blue" icon="mdi:information-outline">{{ $t('setup.pop3Note') }}</UiAlert>
 
         <!-- What this provider needs -->
         <UiAlert v-if="s.provider?.auth === 'oauth'" color="amber" icon="mdi:account-key-outline">
@@ -92,8 +93,23 @@
       <!-- Manual settings -->
       <form v-else-if="s.step === 'manual'" class="space-y-5" novalidate @submit.prevent="setup.signIn()">
         <p class="text-sm text-gray-600 dark:text-gray-400">{{ s.discovery?.incoming ? $t('setup.manualIntro') : $t('setup.notFound', { domain: setup.parts.value?.domain }) }}</p>
+        <UiFormField :label="$t('setup.protocol')">
+          <UiSegmented
+            :model-value="s.protocol"
+            block
+            size="sm"
+            :options="[
+              { value: 'imap', label: 'IMAP' },
+              { value: 'pop3', label: 'POP3' },
+            ]"
+            @update:model-value="setup.setProtocol($event)"
+          />
+        </UiFormField>
+        <UiAlert v-if="s.protocol === 'pop3'" color="blue" icon="mdi:information-outline">{{ $t('setup.pop3Note') }}</UiAlert>
         <fieldset v-for="kind in ['incoming', 'outgoing']" :key="kind" class="space-y-3">
-          <legend class="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $t(`setup.${kind}`) }}</legend>
+          <legend class="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
+            {{ kind === 'incoming' && s.protocol === 'pop3' ? $t('setup.incomingPop3') : $t(`setup.${kind}`) }}
+          </legend>
           <div class="grid grid-cols-[1fr_6rem] gap-3">
             <UiFormField :label="$t('setup.server')">
               <UiInput v-model="s[kind].host" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="kind === 'incoming' ? 'imap.example.com' : 'smtp.example.com'" />

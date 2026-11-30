@@ -76,8 +76,10 @@ export function defineTransportContract(name, setup) {
     })
 
     const caps = () => ctx.transport.capabilities
+    /** Capabilities that are true unless a transport says otherwise. */
+    const DEFAULT_TRUE = new Set(['serverFlags'])
     const when = (cap) => (fn) => async () => {
-      if (!caps()[cap]) return
+      if (!(caps()[cap] ?? DEFAULT_TRUE.has(cap))) return
       await fn()
     }
 
@@ -131,13 +133,23 @@ export function defineTransportContract(name, setup) {
     })
 
     // ── Reading ──
+    it('sees mail delivered after connecting', async () => {
+      const before = await t.status('INBOX')
+      await ctx.deliver('INBOX', sampleMessage(4))
+      const after = await t.status('INBOX')
+      expect(after.messages).toBe(before.messages + 1)
+      const all = await t.fetchFlags('INBOX', {})
+      expect(all).toHaveLength(after.messages)
+    })
+
     it('counts messages and unseen in status', async () => {
       const before = await t.status('INBOX')
       await ctx.deliver('INBOX', sampleMessage(1))
       await ctx.deliver('INBOX', sampleMessage(2))
       const after = await t.status('INBOX')
       expect(after.messages).toBe(before.messages + 2)
-      expect(after.unseen).toBe(before.unseen + 2)
+      // Without server flags there is no unseen count to report.
+      if (caps().serverFlags !== false) expect(after.unseen).toBe(before.unseen + 2)
       expect(after.uidValidity).toBe(before.uidValidity)
     })
 
@@ -205,16 +217,26 @@ export function defineTransportContract(name, setup) {
     })
 
     // ── Flags ──
-    it('sets and clears flags, visible to another client', async () => {
+    it(
+      'sets and clears flags, visible to another client',
+      when('serverFlags')(async () => {
+        await ctx.deliver('INBOX', sampleMessage(30))
+        const [env] = await t.fetchEnvelopes('INBOX', { last: 1 })
+        await t.setFlags('INBOX', [env.uid], { add: ['\\Seen', '\\Flagged'] })
+        let [state] = await t.fetchFlags('INBOX', { uids: [env.uid] })
+        expect(state.flags).toMatchObject({ seen: true, flagged: true })
+        await t.setFlags('INBOX', [env.uid], { remove: ['\\Flagged'] })
+        await ctx.other.connect()
+        ;[state] = await ctx.other.fetchFlags('INBOX', { uids: [env.uid] })
+        expect(state.flags).toMatchObject({ seen: true, flagged: false })
+      }),
+    )
+
+    it('accepts flag changes it cannot store, without failing', async () => {
+      if (caps().serverFlags !== false) return
       await ctx.deliver('INBOX', sampleMessage(30))
       const [env] = await t.fetchEnvelopes('INBOX', { last: 1 })
-      await t.setFlags('INBOX', [env.uid], { add: ['\\Seen', '\\Flagged'] })
-      let [state] = await t.fetchFlags('INBOX', { uids: [env.uid] })
-      expect(state.flags).toMatchObject({ seen: true, flagged: true })
-      await t.setFlags('INBOX', [env.uid], { remove: ['\\Flagged'] })
-      await ctx.other.connect()
-      ;[state] = await ctx.other.fetchFlags('INBOX', { uids: [env.uid] })
-      expect(state.flags).toMatchObject({ seen: true, flagged: false })
+      await expect(t.setFlags('INBOX', [env.uid], { add: ['\\Seen'] })).resolves.toBeUndefined()
     })
 
     it('omits vanished messages from fetchFlags', async () => {

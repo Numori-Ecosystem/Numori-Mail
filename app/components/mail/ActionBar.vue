@@ -13,7 +13,7 @@
         <UiIcon :name="item.icon" class="size-[18px]" />
       </UiButton>
     </UiTooltip>
-    <UiTooltip :text="`${$t('actions.moveTo')} (V)`" position="bottom">
+    <UiTooltip v-if="can.move" :text="`${$t('actions.moveTo')} (V)`" position="bottom">
       <UiButton
         variant="ghost"
         color="gray"
@@ -44,6 +44,8 @@ const props = defineProps({
   messages: { type: Array, default: () => [] },
   /** Roles of the folders the messages are in. */
   roles: { type: Array, default: () => [] },
+  /** What the messages' accounts can do: `{ archive, junk, move }` (POP3 has none). */
+  can: { type: Object, default: () => ({ archive: true, junk: true, move: true }) },
 })
 
 const emit = defineEmits(['action', 'move'])
@@ -54,11 +56,11 @@ const items = computed(() => {
   const anyUnread = props.messages.some((m) => m.unread)
   const allFlagged = props.messages.length > 0 && props.messages.every((m) => m.flagged)
   const list = []
-  if (!inRole('archive')) list.push({ type: 'archive', icon: 'mdi:archive-outline', key: 'E' })
+  if (!inRole('archive') && props.can.archive) list.push({ type: 'archive', icon: 'mdi:archive-outline', key: 'E' })
   if (inRole('trash')) list.push({ type: 'destroy', icon: 'mdi:delete-forever-outline', key: 'Shift+Delete', danger: true })
   else list.push({ type: 'trash', icon: 'mdi:delete-outline', key: '#' })
   if (inRole('junk')) list.push({ type: 'notJunk', icon: 'mdi:inbox-arrow-down-outline', key: '!' })
-  else list.push({ type: 'junk', icon: 'mdi:alert-octagon-outline', key: '!' })
+  else if (props.can.junk) list.push({ type: 'junk', icon: 'mdi:alert-octagon-outline', key: '!' })
   list.push(allFlagged ? { type: 'unflag', icon: 'mdi:flag', key: 'S' } : { type: 'flag', icon: 'mdi:flag-outline', key: 'S' })
   list.push(anyUnread ? { type: 'read', icon: 'mdi:email-open-outline', key: 'U' } : { type: 'unread', icon: 'mdi:email-mark-as-unread', key: 'U' })
   return list.map((item) => ({ ...item, label: t(`actions.verb.${item.type}`) }))

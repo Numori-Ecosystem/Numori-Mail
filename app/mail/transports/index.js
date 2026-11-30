@@ -27,6 +27,7 @@ factories.set('mock', createSampleTransport)
 const electronMail = typeof window !== 'undefined' ? window.electronAPI?.mail : null
 if (electronMail) {
   factories.set('imap', async (account) => createIpcTransport(electronMail, account))
+  factories.set('pop3', async (account) => createIpcTransport(electronMail, account))
 }
 
 /** The platform's mail bridge, for things beyond transports (certificate probes). */

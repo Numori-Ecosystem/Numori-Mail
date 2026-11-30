@@ -154,6 +154,7 @@
               <MailActionBar
                 :messages="checkedMessages"
                 :roles="rolesOf(checkedMessages)"
+              :can="abilitiesOf(checkedMessages)"
                 @action="(type) => act(type, [...checked])"
                 @move="(event) => openMoveMenu([...checked], event)"
               />
@@ -180,6 +181,7 @@
               <MailActionBar
                 :messages="[mailbox.selectedMessage.value]"
                 :roles="rolesOf([mailbox.selectedMessage.value])"
+              :can="abilitiesOf([mailbox.selectedMessage.value])"
                 @action="(type) => act(type, [mailbox.selectedId.value])"
                 @move="(event) => openMoveMenu([mailbox.selectedId.value], event)"
               />
@@ -207,6 +209,7 @@
             <MailActionBar
               :messages="[mailbox.selectedMessage.value]"
               :roles="rolesOf([mailbox.selectedMessage.value])"
+              :can="abilitiesOf([mailbox.selectedMessage.value])"
               @action="(type) => act(type, [mailbox.selectedId.value])"
               @move="(event) => openMoveMenu([mailbox.selectedId.value], event)"
             />
@@ -226,6 +229,7 @@
             <MailActionBar
               :messages="checkedMessages"
               :roles="rolesOf(checkedMessages)"
+              :can="abilitiesOf(checkedMessages)"
               @action="(type) => act(type, [...checked])"
               @move="(event) => openMoveMenu([...checked], event)"
             />
@@ -253,6 +257,7 @@
       :y="menu.y"
       :messages="menuMessages"
       :roles="rolesOf(menuMessages)"
+      :can="abilitiesOf(menuMessages)"
       :folders="menuFolders"
       :start-with-folders="menu.foldersOnly"
       @action="onMenuAction"
@@ -493,6 +498,21 @@ const rolesOf = (messages) => [
   ...new Set(messages.map((m) => mailbox.foldersById.value.get(m.folderId)?.role ?? null)),
 ]
 
+/**
+ * What these messages' accounts can do: archive and junk need those folders,
+ * moving needs more than one folder. A POP3 account can do none of them.
+ */
+function abilitiesOf(messages) {
+  const accounts = new Set(messages.filter(Boolean).map((m) => m.accountId))
+  const folders = mailbox.folders.value.filter((f) => accounts.has(f.accountId))
+  const every = (test) => accounts.size > 0 && [...accounts].every((id) => folders.some((f) => f.accountId === id && test(f)))
+  return {
+    archive: every((f) => f.role === 'archive'),
+    junk: every((f) => f.role === 'junk'),
+    move: [...accounts].every((id) => folders.filter((f) => f.accountId === id).length > 1),
+  }
+}
+
 const FLAG_ACTIONS = new Set(['read', 'unread', 'flag', 'unflag'])
 const pendingDestroy = ref(null)
 
@@ -593,7 +613,7 @@ function openMenu({ ids, x, y }) {
 
 /** "Move to…": from a button (placed below it) or the V key (placed mid-screen). */
 function openMoveMenu(ids, event) {
-  if (!ids.length) return
+  if (!ids.length || !abilitiesOf(messagesFor(ids)).move) return
   const accounts = new Set(messagesFor(ids).map((m) => m.accountId))
   if (accounts.size > 1) {
     toast.show(t('actions.problem.crossAccount'), { type: 'warning', icon: 'mdi:alert-outline', duration: 4000 })

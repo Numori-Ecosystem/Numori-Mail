@@ -108,6 +108,11 @@ export async function planAction(db, type, ids, { destination } = {}) {
         [...folders.values()].find((f) => f.accountId === folder.accountId && f.role === role) ??
         null
     }
+    // Without a Bin (POP3, some servers), deleting means deleting.
+    if (!target && type === 'trash') {
+      groups.push({ ...base, kind: 'remove' })
+      continue
+    }
     if (!target) return { groups: [], problem: 'noDestination' }
     if (target.id === folderId) continue
     groups.push({ ...base, kind: 'move', destinationFolderId: target.id, destination: target.path })

@@ -79,14 +79,14 @@ const decodeEntities = (s) =>
 
 /**
  * Read a Mozilla autoconfig document (config-v1.1.xml). Only what this app
- * can use is kept: the first IMAP server and the first SMTP server, each
- * with password authentication or OAuth.
+ * can use is kept: the first IMAP server, the first POP3 server (used only
+ * when there is no IMAP) and the first SMTP server.
  *
  * The format is small and regular, so it is read with patterns rather than
  * an XML parser, which the main process does not have.
  *
  * @param {string} xml
- * @returns {{ name: string | null, incoming: object | null, outgoing: object | null } | null}
+ * @returns {{ name: string | null, incoming: object | null, pop3: object | null, outgoing: object | null } | null}
  */
 export function parseAutoconfig(xml) {
   if (!/<clientConfig[\s>]/i.test(xml ?? '')) return null
@@ -125,6 +125,7 @@ export function parseAutoconfig(xml) {
   return {
     name: tag(xml, 'displayName'),
     incoming: pick(servers('incomingServer', 'imap')),
+    pop3: pick(servers('incomingServer', 'pop3')),
     outgoing: pick(servers('outgoingServer', 'smtp')),
   }
 }
@@ -194,6 +195,7 @@ const server = (template, parts) =>
 /**
  * @typedef {object} DiscoveryResult
  * @property {'provider' | 'autoconfig' | 'srv' | 'mx' | 'guess' | null} source
+ * @property {'imap' | 'pop3'} protocol IMAP whenever the domain offers it.
  * @property {object | null} provider Known provider, if any (see providers.js).
  * @property {{ host: string, port: number, security: string, username: string } | null} incoming
  * @property {{ host: string, port: number, security: string, username: string } | null} outgoing
@@ -218,6 +220,7 @@ export async function discover(email, net) {
   if (!parts)
     return {
       source: null,
+      protocol: 'imap',
       provider: null,
       incoming: null,
       outgoing: null,
@@ -227,6 +230,7 @@ export async function discover(email, net) {
   const { domain } = parts
   const result = (source, provider, incoming, outgoing, extra = {}) => ({
     source,
+    protocol: 'imap',
     provider: describe(provider),
     incoming,
     outgoing,
@@ -245,15 +249,18 @@ export async function discover(email, net) {
     `https://autoconfig.${domain}/mail/config-v1.1.xml?emailaddress=${encodeURIComponent(parts.email)}`,
     `https://${domain}/.well-known/autoconfig/mail/config-v1.1.xml`,
   ]
-  const [autoconfigs, imaps, imap, submissions, submission, jmapSrv, mx] = await Promise.all([
-    Promise.all(autoconfigUrls.map((u) => net.fetchText(u).catch(() => null))),
-    net.resolveSrv(`_imaps._tcp.${domain}`).catch(() => []),
-    net.resolveSrv(`_imap._tcp.${domain}`).catch(() => []),
-    net.resolveSrv(`_submissions._tcp.${domain}`).catch(() => []),
-    net.resolveSrv(`_submission._tcp.${domain}`).catch(() => []),
-    net.resolveSrv(`_jmap._tcp.${domain}`).catch(() => []),
-    net.resolveMx(domain).catch(() => []),
-  ])
+  const [autoconfigs, imaps, imap, submissions, submission, jmapSrv, mx, pop3s] = await Promise.all(
+    [
+      Promise.all(autoconfigUrls.map((u) => net.fetchText(u).catch(() => null))),
+      net.resolveSrv(`_imaps._tcp.${domain}`).catch(() => []),
+      net.resolveSrv(`_imap._tcp.${domain}`).catch(() => []),
+      net.resolveSrv(`_submissions._tcp.${domain}`).catch(() => []),
+      net.resolveSrv(`_submission._tcp.${domain}`).catch(() => []),
+      net.resolveSrv(`_jmap._tcp.${domain}`).catch(() => []),
+      net.resolveMx(domain).catch(() => []),
+      net.resolveSrv(`_pop3s._tcp.${domain}`).catch(() => []),
+    ],
+  )
 
   let jmap = null
   const jmapTarget = bestSrv(jmapSrv)
@@ -269,6 +276,19 @@ export async function discover(email, net) {
 
   for (const xml of autoconfigs) {
     const config = xml ? parseAutoconfig(xml) : null
+    // POP3 only when the domain offers no IMAP at all.
+    if (config && !config.incoming && config.pop3 && config.outgoing) {
+      return result(
+        'autoconfig',
+        mxProvider,
+        server(config.pop3, parts),
+        server(config.outgoing, parts),
+        {
+          protocol: 'pop3',
+          jmap,
+        },
+      )
+    }
     if (config?.incoming && config?.outgoing) {
       return result(
         'autoconfig',
@@ -295,6 +315,19 @@ export async function discover(email, net) {
         ? { ...srvOut, security: 'tls', username: parts.email }
         : { ...srvOutPlain, security: 'starttls', username: parts.email },
       { jmap },
+    )
+  }
+
+  const srvPop = bestSrv(pop3s)
+  if (!srvIn && !srvInPlain && srvPop && (srvOut || srvOutPlain)) {
+    return result(
+      'srv',
+      mxProvider,
+      { ...srvPop, security: 'tls', username: parts.email },
+      srvOut
+        ? { ...srvOut, security: 'tls', username: parts.email }
+        : { ...srvOutPlain, security: 'starttls', username: parts.email },
+      { protocol: 'pop3', jmap },
     )
   }
 

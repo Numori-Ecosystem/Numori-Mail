@@ -58,6 +58,17 @@ export const STALWART = {
       pass: 'numori-contract-b',
       description: 'Contract tests (emptied each run)',
     },
+    // A second pair, so the POP3 contract can run alongside the IMAP one.
+    {
+      name: 'contract-c',
+      pass: 'numori-contract-c',
+      description: 'POP3 contract tests (emptied each run)',
+    },
+    {
+      name: 'contract-d',
+      pass: 'numori-contract-d',
+      description: 'POP3 contract tests (emptied each run)',
+    },
   ],
 }
 

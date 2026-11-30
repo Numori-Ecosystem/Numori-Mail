@@ -54,9 +54,20 @@ const refused = (what) => new MailError(E.PROTOCOL_ERROR, `The server did not of
 
 /**
  * Bring a plain connection to the point where TLS starts: the IMAP
- * `STARTTLS` command or SMTP's `EHLO` then `STARTTLS`. Nothing else is sent.
+ * `STARTTLS` command, POP3's `STLS`, or SMTP's `EHLO` then `STARTTLS`.
+ * Nothing else is sent.
  */
 async function startTls(socket, kind) {
+  if (kind === 'pop3') {
+    await readReply(socket, (l) =>
+      /^\+OK/.test(l) ? true : /^-ERR/.test(l) ? refused('POP3') : false,
+    )
+    socket.write('STLS\r\n')
+    await readReply(socket, (l) =>
+      /^\+OK/.test(l) ? true : /^-ERR/.test(l) ? refused('STLS') : false,
+    )
+    return
+  }
   if (kind === 'imap') {
     await readReply(socket, (l) =>
       /^\* (OK|PREAUTH)/i.test(l) ? true : /^\* BYE/i.test(l) ? refused('IMAP') : false,
@@ -83,7 +94,7 @@ async function startTls(socket, kind) {
 const servernameFor = (host) => (/^[\d.]+$/.test(host) || host.includes(':') ? undefined : host)
 
 /**
- * @param {{ host: string, port: number, starttls?: 'imap' | 'smtp' }} server
+ * @param {{ host: string, port: number, starttls?: 'imap' | 'pop3' | 'smtp' }} server
  *   An implicit-TLS endpoint, or a plain one that upgrades with STARTTLS.
  * @returns {Promise<{ pem: string, fingerprint: string, subject: string, issuer: string, validFrom: string, validTo: string, altNames: string, trusted: boolean, problem: string | null }>}
  */

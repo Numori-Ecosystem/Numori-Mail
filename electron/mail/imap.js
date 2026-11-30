@@ -12,8 +12,8 @@
  * folder it has selected. Servers commonly allow ten or more connections per
  * account; this uses at most three.
  *
- * SMTP is a separate nodemailer transport, opened per send and pooled for a
- * minute so a burst of sends shares a connection.
+ * SMTP is a separate nodemailer transport (smtp.js, shared with POP3),
+ * opened per send and pooled for a minute so a burst of sends shares it.
  *
  * Every operation takes imapflow's mailbox lock for the folder it touches,
  * so concurrent calls on the command connection cannot interleave SELECTs.
@@ -32,12 +32,12 @@
  * ═══════════════════════════════════════════════════════════════════════════
  */
 import { ImapFlow } from 'imapflow'
-import nodemailer from 'nodemailer'
 import { MailError, MAIL_ERROR_CODES as E } from '../../app/mail/errors.js'
 import { flagsFromList } from '../../app/mail/transport.js'
 import { makePreview } from '../../app/mail/mime/envelope.js'
 import { toMailError } from './errors.js'
 import { tlsOptions } from './tls.js'
+import { createSmtpSender } from './smtp.js'
 
 const PREVIEW_BYTES = 2048
 const FETCH_BATCH = 200
@@ -158,8 +158,7 @@ export function createImapTransport(config) {
   const closeHandlers = new Set()
   /** path → { client, listeners: Set } */
   const watchers = new Map()
-  let smtp = null
-  let smtpTimer = null
+  const smtp = createSmtpSender(outgoing, auth)
 
   const capabilities = {
     folders: true,
@@ -269,35 +268,6 @@ export function createImapTransport(config) {
     })
   }
 
-  function getSmtp() {
-    clearTimeout(smtpTimer)
-    smtpTimer = setTimeout(() => {
-      smtp?.close()
-      smtp = null
-    }, 60_000)
-    if (!smtp) {
-      smtp = nodemailer.createTransport({
-        host: outgoing.host,
-        port: outgoing.port,
-        secure: outgoing.security === 'tls',
-        requireTLS: outgoing.security === 'starttls',
-        ignoreTLS: outgoing.security === 'none',
-        auth:
-          auth.method === 'oauth2'
-            ? { type: 'OAuth2', user: outgoing.username, accessToken: auth.accessToken }
-            : { user: outgoing.username, pass: auth.password },
-        tls: tlsOptions(outgoing),
-        pool: true,
-        maxConnections: 1,
-        connectionTimeout: 30_000,
-        greetingTimeout: 16_000,
-        socketTimeout: 60_000,
-        logger: false,
-      })
-    }
-    return smtp
-  }
-
   const transport = {
     capabilities,
 
@@ -323,9 +293,7 @@ export function createImapTransport(config) {
 
     async close() {
       closing = true
-      clearTimeout(smtpTimer)
-      smtp?.close()
-      smtp = null
+      smtp.close()
       for (const { client: watcher } of watchers.values())
         await watcher.logout().catch(() => watcher.close())
       watchers.clear()
@@ -344,14 +312,7 @@ export function createImapTransport(config) {
      * anything. Used by account setup; not part of the transport contract
      * and not reachable from the renderer's session API.
      */
-    async verifyOutgoing() {
-      if (!outgoing) throw new MailError(E.UNSUPPORTED, 'No outgoing server')
-      try {
-        await getSmtp().verify()
-      } catch (error) {
-        throw toMailError(error, 'smtp')
-      }
-    },
+    verifyOutgoing: () => smtp.verify(),
 
     async listFolders() {
       const c = live()
@@ -577,20 +538,7 @@ export function createImapTransport(config) {
       }
     },
 
-    async send(raw, envelope) {
-      if (!envelope.to?.length)
-        throw new MailError(E.SEND_REJECTED, 'No recipients', { rejected: [] })
-      try {
-        const info = await getSmtp().sendMail({ envelope, raw: Buffer.from(raw) })
-        const accepted = (info.accepted ?? []).map(String)
-        const rejected = (info.rejected ?? []).map(String)
-        if (accepted.length === 0)
-          throw new MailError(E.SEND_REJECTED, 'All recipients rejected', { rejected })
-        return { accepted, rejected, response: info.response }
-      } catch (error) {
-        throw toMailError(error, 'smtp')
-      }
-    },
+    send: (raw, envelope) => smtp.send(raw, envelope),
 
     async createFolder(path) {
       try {

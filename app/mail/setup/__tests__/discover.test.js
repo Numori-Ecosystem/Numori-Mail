@@ -234,6 +234,53 @@ describe('discover', () => {
     })
   })
 
+  it('uses POP3 only when the domain offers no IMAP (autoconfig)', async () => {
+    const popOnly = AUTOCONFIG.replace(
+      /<incomingServer type="imap">[\s\S]*?<\/incomingServer>/g,
+      '',
+    )
+    const net = fakeNet({
+      docs: {
+        'https://autoconfig.example.net/mail/config-v1.1.xml?emailaddress=ana%40example.net':
+          popOnly,
+      },
+    })
+    const result = await discover('ana@example.net', net)
+    expect(result).toMatchObject({
+      source: 'autoconfig',
+      protocol: 'pop3',
+      incoming: { host: 'pop.example.net', port: 995, security: 'tls' },
+    })
+    // With IMAP in the same document, IMAP wins.
+    const both = await discover(
+      'ana@example.net',
+      fakeNet({
+        docs: {
+          'https://autoconfig.example.net/mail/config-v1.1.xml?emailaddress=ana%40example.net':
+            AUTOCONFIG,
+        },
+      }),
+    )
+    expect(both.protocol).toBe('imap')
+  })
+
+  it('uses POP3 from SRV when there is no IMAP record', async () => {
+    const net = fakeNet({
+      srv: {
+        '_pop3s._tcp.example.org': [{ name: 'pop.example.org', port: 995, priority: 0, weight: 0 }],
+        '_submissions._tcp.example.org': [
+          { name: 'smtp.example.org', port: 465, priority: 0, weight: 0 },
+        ],
+      },
+    })
+    const result = await discover('ana@example.org', net)
+    expect(result).toMatchObject({
+      source: 'srv',
+      protocol: 'pop3',
+      incoming: { host: 'pop.example.org', port: 995 },
+    })
+  })
+
   it('reports nothing when nothing answers', async () => {
     const result = await discover('ana@example.org', fakeNet())
     expect(result).toMatchObject({ source: null, incoming: null, outgoing: null })

@@ -409,7 +409,10 @@
       "unreachable": "Nothing answered at {server}.",
       "timeout": "{server} took too long to answer.",
       "tls": "A secure connection to {server} couldn’t be made."
-    }
+    },
+    "protocol": "Incoming protocol",
+    "incomingPop3": "Incoming mail (POP3)",
+    "pop3Note": "POP3 reaches only the inbox. Read and flagged marks stay on this device, and other devices see the mail as unread; there are no server folders for Sent, Drafts or Archive. Choose IMAP if your provider offers it."
   },
   "search": {
     "label": "Search mail",

@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { CSP_HEADER, buildCsp } from './csp.js'
 import { createMailSessions, sanitiseConfig } from './mail/sessions.js'
 import { createImapTransport } from './mail/imap.js'
+import { createPop3Transport } from './mail/pop3.js'
 import { probeCertificate } from './mail/certificate.js'
 import { discoverAccount, testAccount } from './mail/setup.js'
 
@@ -38,7 +39,7 @@ protocol.registerSchemesAsPrivileged([
 
 // ── Mail sessions ────────────────────────────────────────────────────────
 const mail = createMailSessions({
-  factories: { imap: createImapTransport },
+  factories: { imap: createImapTransport, pop3: createPop3Transport },
   emit: (ownerId, payload) => {
     const contents = BrowserWindow.getAllWindows()
       .map((w) => w.webContents)
@@ -75,7 +76,7 @@ handle('mail:probeCertificate', async (_owner, server) => {
     !Number.isInteger(port) ||
     port < 1 ||
     port > 65535 ||
-    (starttls !== undefined && starttls !== 'imap' && starttls !== 'smtp')
+    (starttls !== undefined && !['imap', 'pop3', 'smtp'].includes(starttls))
   ) {
     return { ok: false, error: { code: 'PROTOCOL_ERROR', message: 'Invalid server' } }
   }
@@ -96,14 +97,15 @@ handle('mail:discover', async (_owner, email) => {
 })
 handle('mail:test', async (_owner, rawConfig) => {
   const config = sanitiseConfig(rawConfig)
-  if (!config || config.protocol !== 'imap' || !config.outgoing) {
+  const factory = { imap: createImapTransport, pop3: createPop3Transport }[config?.protocol]
+  if (!config || !factory || !config.outgoing) {
     return {
       ok: false,
       error: { code: 'PROTOCOL_ERROR', message: 'Invalid account configuration' },
     }
   }
   try {
-    return { ok: true, value: await testAccount(config, createImapTransport) }
+    return { ok: true, value: await testAccount(config, factory) }
   } catch (error) {
     return { ok: false, error: { code: error.code ?? 'PROTOCOL_ERROR', message: error.message } }
   }

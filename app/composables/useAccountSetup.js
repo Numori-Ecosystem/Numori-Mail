@@ -17,8 +17,13 @@ import { ACCOUNT_COLORS, nextAccountColor } from '~/utils/accountColors.js'
 /** Default ports for each security choice. */
 export const DEFAULT_PORTS = {
   incoming: { tls: 993, starttls: 143 },
+  pop3: { tls: 995, starttls: 110 },
   outgoing: { tls: 465, starttls: 587 },
 }
+
+/** Default ports for one side of the account, given the incoming protocol. */
+const portsFor = (kind, protocol) =>
+  kind === 'incoming' && protocol === 'pop3' ? DEFAULT_PORTS.pop3 : DEFAULT_PORTS[kind]
 
 /** What a certificate problem from the platform means, for the explanation. */
 export function certificateProblem(code) {
@@ -48,6 +53,8 @@ export const useAccountSetup = () => {
     name: '',
     email: '',
     password: '',
+    /** 'imap' or 'pop3'. */
+    protocol: 'imap',
     discovery: null,
     provider: null,
     incoming: blankServer('incoming'),
@@ -70,6 +77,7 @@ export const useAccountSetup = () => {
       name: '',
       email: '',
       password: '',
+      protocol: 'imap',
       discovery: null,
       provider: null,
       incoming: blankServer('incoming'),
@@ -107,6 +115,7 @@ export const useAccountSetup = () => {
     const found = response.ok ? response.value : null
     state.discovery = found
     state.provider = found?.provider ?? null
+    state.protocol = found?.protocol ?? 'imap'
     const fill = (kind, server) => {
       state[kind] = server
         ? { ...blankServer(kind), ...server, trustedCertificate: null }
@@ -125,7 +134,7 @@ export const useAccountSetup = () => {
   )
 
   const config = () => ({
-    protocol: 'imap',
+    protocol: state.protocol,
     incoming: { ...toRaw(state.incoming) },
     outgoing: { ...toRaw(state.outgoing) },
     auth: { method: 'password', password: state.password },
@@ -183,7 +192,9 @@ export const useAccountSetup = () => {
         .probeCertificate({
           host: s.host,
           port: s.port,
-          ...(s.security === 'starttls' ? { starttls: kind === 'incoming' ? 'imap' : 'smtp' } : {}),
+          ...(s.security === 'starttls'
+            ? { starttls: kind === 'incoming' ? state.protocol : 'smtp' }
+            : {}),
         })
         .catch(() => null)
       if (!response?.ok) continue
@@ -214,7 +225,8 @@ export const useAccountSetup = () => {
 
   function setSecurity(kind, security) {
     const s = state[kind]
-    if (s.port === DEFAULT_PORTS[kind][s.security]) s.port = DEFAULT_PORTS[kind][security]
+    const ports = portsFor(kind, state.protocol)
+    if (s.port === ports[s.security]) s.port = ports[security]
     s.security = security
     // A pinned certificate belongs to one endpoint.
     s.trustedCertificate = null
@@ -238,7 +250,7 @@ export const useAccountSetup = () => {
       name: state.accountName.trim() || p.domain,
       email: p.email,
       color: state.color,
-      protocol: 'imap',
+      protocol: state.protocol,
       providerId: state.provider?.id ?? null,
       incoming: clean(state.incoming),
       outgoing: clean(state.outgoing),
@@ -271,6 +283,14 @@ export const useAccountSetup = () => {
     signIn,
     trustCertificates,
     setSecurity,
+    /** Switch the incoming protocol, moving a default port with it. */
+    setProtocol(protocol) {
+      const s = state.incoming
+      const from = portsFor('incoming', state.protocol)[s.security]
+      state.protocol = protocol
+      if (s.port === from) s.port = portsFor('incoming', protocol)[s.security]
+      s.trustedCertificate = null
+    },
     suggestColor,
     save,
     editSettings: () => {

@@ -139,6 +139,8 @@ export function folderToRow(account, remote, existing) {
  */
 export function createAccountSync({ db, account, transport }) {
   const caps = transport.capabilities
+  /** POP3: read and flagged state exists only here; the server has none to report. */
+  const localFlags = caps.serverFlags === false
 
   /** Refresh the folder list; returns the cached folder rows. */
   async function syncFolders() {
@@ -235,9 +237,9 @@ export function createAccountSync({ db, account, transport }) {
     // Messages fetched just now already carry their current flags; CONDSTORE
     // reports them as changed too, which would count them twice.
     const fresh = new Set(newRows.map((r) => String(r.uid)))
-    flagStates = flagStates.filter(
-      (s) => !fresh.has(String(s.uid)) && !pending.flagged.has(String(s.uid)),
-    )
+    flagStates = localFlags
+      ? []
+      : flagStates.filter((s) => !fresh.has(String(s.uid)) && !pending.flagged.has(String(s.uid)))
     vanished = vanished.filter((uid) => !pending.removed.has(String(uid)))
 
     await db.transaction('rw', db.messages, db.bodies, db.folders, async () => {
@@ -260,13 +262,17 @@ export function createAccountSync({ db, account, transport }) {
         await db.messages.bulkDelete(ids)
         result.removed = vanished.length
       }
-      // 5. Counters, straight from the server.
+      // 5. Counters, straight from the server (unread from the cache when the
+      // server keeps no flags).
+      const unseen = localFlags
+        ? await db.messages.where('[folderId+unread]').equals([id, 1]).count()
+        : status.unseen + pending.unread
       await db.folders.update(id, {
         uidValidity: status.uidValidity,
         uidNext: status.uidNext,
         highestModseq: status.highestModseq,
         serverCount: status.messages,
-        unread: Math.max(0, status.unseen + pending.unread),
+        unread: Math.max(0, unseen),
         total: Math.max(0, status.messages + pending.total),
         lastSyncedAt: Date.now(),
       })
