@@ -58,7 +58,24 @@
       "description": "Choose a message to read it here. Use the arrow keys or J and K to move through the list."
     },
     "loading": "Loading message",
-    "retry": "Try again"
+    "retry": "Try again",
+    "showQuoted": "Show quoted text",
+    "hideQuoted": "Hide quoted text",
+    "attachments": "{count} attachment | {count} attachments",
+    "download": "Save {name}",
+    "unnamedAttachment": "Unnamed attachment",
+    "remoteBlocked": "Remote images and styles were not loaded, so the sender cannot tell you opened this.",
+    "loadOnce": "Load this time",
+    "alwaysFrom": "Always from {sender}",
+    "remoteAllowedFor": "Remote images are loaded for {sender}.",
+    "stopLoading": "Stop",
+    "emptyBody": "This message has no text.",
+    "linkWarning": {
+      "title": "Check where this link goes",
+      "body": "The link says {shown} but goes to {actual}.",
+      "open": "Open anyway",
+      "cancel": "Cancel"
+    }
   },
   "empty": {
     "noAccounts": {

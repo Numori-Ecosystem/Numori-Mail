@@ -20,6 +20,38 @@ import { createMockServer, createMockTransport, restoreMockServer } from './mock
 const store = new Dexie('NumoriMailDevServers')
 store.version(1).stores({ servers: 'id' })
 
+/** A 16×16 pink square, for the inline-image sample. */
+const SAMPLE_PNG = Uint8Array.from(
+  atob(
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAG0lEQVR4nGP4/+/ff0qAacAMKDAwMDAwMDAAAP3eD/HRRT/6AAAAAElFTkSuQmCC',
+  ),
+  (c) => c.charCodeAt(0),
+)
+
+const escapeHtml = (s) =>
+  s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+/**
+ * An HTML version of a sample message, newsletter-style, with the things the
+ * reader has to handle: an inline image, a remote image and tracking pixel
+ * (both blocked by default), styles, and a link whose text names a different
+ * site from where it goes.
+ */
+function sampleHtml(m, text) {
+  const paragraphs = text
+    .split(/\n\n+/)
+    .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+    .join('')
+  return `<style>.card{border:1px solid #e8e6e3;border-radius:12px;padding:16px} h2{color:#cc2d56;margin-top:0}</style>
+<div class="card">
+  <h2><img src="cid:mark@numori.example" width="16" height="16" alt=""> ${escapeHtml(m.subject)}</h2>
+  <p><img src="https://images.example.com/banner.png" width="480" height="120" alt="Banner"></p>
+  ${paragraphs}
+  <p><a href="https://login.example.net/verify">www.example.com/account</a> · <a href="https://example.com/help">Help centre</a></p>
+</div>
+<img src="https://track.example.com/open.gif?id=${m.uid}" width="1" height="1" alt="">`
+}
+
 /** accountId → server */
 const live = new Map()
 const saveTimers = new Map()
@@ -110,22 +142,35 @@ export async function createSampleAccounts(db) {
         .filter((m) => m.folderId === folder.id)
         .sort((a, b) => a.uid - b.uid)
       for (const m of messages) {
+        const text = bodies.get(m.id).text
+        const html = m.uid % 4 === 0 ? sampleHtml(m, text) : undefined
+        const attachments = m.hasAttachments
+          ? [
+              {
+                filename: 'notes.txt',
+                contentType: 'text/plain',
+                content: `Notes for “${m.subject}”.\n`,
+              },
+            ]
+          : []
+        if (html) {
+          attachments.push({
+            filename: 'mark.png',
+            contentType: 'image/png',
+            content: SAMPLE_PNG,
+            inline: true,
+            cid: 'mark@numori.example',
+          })
+        }
         const { raw } = buildMessage({
           from: m.from,
           to: m.to,
           subject: m.subject,
-          text: bodies.get(m.id).text,
+          text,
+          html,
           date: m.date,
           messageId: m.messageId,
-          attachments: m.hasAttachments
-            ? [
-                {
-                  filename: 'notes.txt',
-                  contentType: 'text/plain',
-                  content: `Notes for “${m.subject}”.\n`,
-                },
-              ]
-            : [],
+          attachments,
         })
         const flags = []
         if (!m.unread) flags.push('\\Seen')

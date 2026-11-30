@@ -161,6 +161,9 @@ electron/
 
 - The renderer displays untrusted mail, so it runs sandboxed with no Node,
   no sockets and an enforcing CSP. Only the main process opens connections.
+- Message HTML is sanitised, then rendered in a sandboxed frame with no
+  script, form or navigation rights and its own CSP. Remote content is blocked
+  until the user allows it, per message or per sender.
 - Certificates are always verified. A self-hosted server's certificate can be
   trusted for one account after the user has seen its fingerprint; it then
   becomes that account's only trust anchor. STARTTLS is never optional when

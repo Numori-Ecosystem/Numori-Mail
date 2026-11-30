@@ -55,7 +55,7 @@
       </header>
 
       <div class="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
-        <div v-if="loading && !body" class="max-w-2xl space-y-3">
+        <div v-if="(loading && !body) || view.parsing.value" class="max-w-2xl space-y-3">
           <UiSkeleton :lines="4" :label="$t('reader.loading')" />
           <UiSkeleton :lines="3" />
         </div>
@@ -67,12 +67,44 @@
             </UiButton>
           </div>
         </UiAlert>
-        <!-- Plain text for now; Task 6 replaces this with the sanitised,
-             sandboxed HTML renderer. -->
-        <div
-          v-else-if="body?.text"
-          class="max-w-2xl text-sm leading-relaxed whitespace-pre-wrap text-gray-800 select-text dark:text-gray-200"
-        >{{ body.text }}</div>
+        <template v-else-if="body">
+          <div class="space-y-4">
+            <!-- Remote content held back -->
+            <div
+              v-if="view.blockedRemote.value && !view.remoteAllowed.value"
+              class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+              role="status"
+            >
+              <UiIcon name="mdi:image-off-outline" class="size-4 shrink-0 text-gray-400" aria-hidden="true" />
+              <span class="min-w-0 flex-1">{{ $t('reader.remoteBlocked') }}</span>
+              <UiButton size="xs" variant="outline" color="gray" @click="view.allowOnce">
+                {{ $t('reader.loadOnce') }}
+              </UiButton>
+              <UiButton v-if="message.from?.address" size="xs" variant="ghost" color="gray" @click="view.allowSender">
+                {{ $t('reader.alwaysFrom', { sender: displayName(message.from) }) }}
+              </UiButton>
+            </div>
+            <p v-else-if="view.senderAllowed.value" class="text-xs text-gray-500 dark:text-gray-400">
+              {{ $t('reader.remoteAllowedFor', { sender: displayName(message.from) }) }}
+              <button type="button" class="underline underline-offset-2 hover:text-gray-700 dark:hover:text-gray-200" @click="view.forgetSender">
+                {{ $t('reader.stopLoading') }}
+              </button>
+            </p>
+
+            <MailHtmlFrame
+              v-if="view.html.value !== null"
+              :key="`${message.id}:${view.remoteAllowed.value}`"
+              :html="view.html.value"
+              :allow-remote="view.remoteAllowed.value"
+              :title="message.subject || $t('list.noSubject')"
+              @link="onLink"
+            />
+            <MailTextBody v-else-if="view.blocks.value.length" :blocks="view.blocks.value" @link="onLink" />
+            <p v-else class="text-sm text-gray-500 italic dark:text-gray-400">{{ $t('reader.emptyBody') }}</p>
+
+            <MailAttachments :attachments="view.attachments.value" />
+          </div>
+        </template>
         <p v-else class="text-sm text-gray-500 dark:text-gray-400">{{ $t('reader.notDownloaded') }}</p>
       </div>
     </template>
@@ -84,6 +116,23 @@
       :title="$t('reader.empty.title')"
       :description="emptyDescription"
     />
+
+    <UiPrompt
+      :show="!!pendingLink"
+      icon="mdi:shield-alert-outline"
+      confirm-color="amber"
+      :title="$t('reader.linkWarning.title')"
+      :confirm-label="$t('reader.linkWarning.open')"
+      :cancel-label="$t('reader.linkWarning.cancel')"
+      @close="pendingLink = null"
+      @confirm="confirmLink"
+    >
+      <i18n-t v-if="pendingLink" keypath="reader.linkWarning.body" tag="p">
+        <template #shown><strong>{{ pendingLink.mismatch.shown }}</strong></template>
+        <template #actual><strong>{{ pendingLink.mismatch.actual }}</strong></template>
+      </i18n-t>
+      <p v-if="pendingLink" class="mt-2 font-mono text-xs break-all text-gray-500">{{ pendingLink.href }}</p>
+    </UiPrompt>
   </section>
 </template>
 
@@ -93,10 +142,12 @@
  *
  * @emits {void} back — The back button was pressed (small screens).
  * @emits {void} retry — Try downloading the body again.
+ * @emits {string} mailto — A mailto: link was activated (the full URL).
  */
 import { displayName, initialsOf } from '~/utils/address.js'
 import { formatFullDate } from '~/utils/format.js'
 import { accountColorClasses } from '~/utils/accountColors.js'
+import { linkMismatch } from '~/mail/mime/render.js'
 
 const props = defineProps({
   message: { type: Object, default: null },
@@ -111,8 +162,39 @@ const props = defineProps({
   emptyDescription: { type: String, default: '' },
 })
 
-const emit = defineEmits(['back', 'retry'])
+const emit = defineEmits(['back', 'retry', 'mailto'])
 const { t, locale } = useI18n()
+
+const view = useMessageView({
+  message: toRef(props, 'message'),
+  body: toRef(props, 'body'),
+})
+
+// ── Links ──
+// http(s) links open in the system browser; a link whose text names a
+// different site from where it goes asks first. mailto: links start a message.
+const pendingLink = ref(null)
+
+function openExternal(href) {
+  window.open(href, '_blank', 'noopener,noreferrer')
+}
+
+function onLink({ href, text }) {
+  if (/^mailto:/i.test(href)) {
+    emit('mailto', href)
+    return
+  }
+  if (!/^https?:/i.test(href)) return
+  const mismatch = linkMismatch(href, text)
+  if (mismatch) pendingLink.value = { href, mismatch }
+  else openExternal(href)
+}
+
+function confirmLink() {
+  const href = pendingLink.value?.href
+  pendingLink.value = null
+  if (href) openExternal(href)
+}
 
 /** A translated explanation, chosen by error code. */
 const errorMessage = computed(() => {

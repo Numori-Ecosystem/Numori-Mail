@@ -61,6 +61,21 @@ Notable changes to Numori Mail. The format follows
   only trust anchor); there is no "ignore certificate errors" option.
 - The IMAP transport passes the full contract suite against a real server
   (Stalwart), and the IPC bridge passes it too, so nothing is lost crossing it.
+- **Safe message display.** HTML mail is sanitised (DOMPurify: no scripts,
+  event handlers, forms, frames, objects, `<base>`, `<meta>` or unsafe URL
+  schemes) and shown in a sandboxed frame that cannot run script, submit
+  forms, open windows or navigate, under its own Content Security Policy.
+- **Remote content is blocked by default** — images, `srcset`, backgrounds and
+  `url()` in styles — so senders cannot tell you opened a message. Load it
+  once, or always for one sender; allowed images load with no referrer.
+  `@import` and plain-http images are never loaded.
+- **Links ask first when they lie.** A link whose text names one site but
+  goes to another shows both before opening. Links open in the system
+  browser, never inside the app.
+- Inline images (`cid:`) display from the message itself, with no network.
+- Plain-text messages show clickable links and collapse quoted replies.
+- Attachments are listed under the message and saved with one click; the app
+  never opens them itself.
 - Development services: PostgreSQL for the account API and a Stalwart mail
   server (IMAP, POP3, SMTP, JMAP) for local testing. `npm run dev:mail:setup`
   configures Stalwart, creates the development and contract-test users, and

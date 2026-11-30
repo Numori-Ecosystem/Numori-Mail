@@ -46,10 +46,14 @@ export const buildCsp = (html) => {
     'default-src': ["'self'"],
     'script-src': ["'self'", ...inlineScriptHashes(html)],
     'style-src': ["'self'", "'unsafe-inline'"],
-    'img-src': ["'self'", 'data:', 'blob:'],
+    // https: is here only so a message's remote images can load once the user
+    // allows them; the message frame narrows this again with its own policy,
+    // which blocks them until then. Plain http images are never allowed.
+    'img-src': ["'self'", 'data:', 'blob:', 'https:'],
     'font-src': ["'self'", 'data:'],
     'connect-src': ["'self'", ...connectSourcesFromHtml(html)],
-    'frame-src': ["'self'", 'blob:'],
+    // Messages render in srcdoc frames, which need no frame-src entry.
+    'frame-src': ["'none'"],
     'worker-src': ["'self'", 'blob:'],
     'object-src': ["'none'"],
     'base-uri': ["'self'"],
