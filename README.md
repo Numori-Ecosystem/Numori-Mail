@@ -54,13 +54,30 @@ npm run dev          # http://localhost:3000
 ### Development mail server
 
 `docker-compose.dev.yml` runs [Stalwart](https://stalw.art), which speaks
-IMAP, POP3, SMTP and JMAP. Its ports are offset by 10000 (IMAP 10143/10993,
-SMTP 10587/10465, POP3 10110/10995, HTTP and JMAP 18080). The admin password
-is printed on first start:
+IMAP, POP3, SMTP and JMAP. It starts unconfigured; configure it once:
 
 ```bash
-docker logs numori-mail-stalwart-dev
+npm run dev:mail:setup
 ```
+
+That creates `alex@example.org` (password `numori-dev-alex`, seeded with
+sample mail) and `sam@example.org` (`numori-dev-sam`), plus two users the
+contract tests empty on every run. Ports are offset by 10000: IMAP 10993,
+SMTP 10465, POP3 10995 (all implicit TLS with a self-signed certificate), and
+the management and JMAP API on `http://127.0.0.1:18080`.
+
+### Desktop app
+
+Start the web dev server, then Electron pointed at it in a second terminal:
+
+```bash
+npm run dev:desktop
+```
+
+In development the empty state and the sidebar offer "Load sample mailboxes"
+(mock servers, any platform) and, in the desktop app, "Add the development
+Stalwart account" (a real IMAP account on the local server, with its
+certificate pinned).
 
 ### Working on numori-ui at the same time
 
@@ -123,7 +140,31 @@ reads it through live queries, so when the sync engine writes, the list and
 the counts update by themselves.
 
 Every transport must pass the contract suite in
-`app/mail/__tests__/contract.js`. The mock passes it in `npm test`.
+`app/mail/__tests__/contract.js`. `npm test` runs it against the mock, through
+the Electron IPC bridge, and against the IMAP transport when the development
+Stalwart server is running (it is skipped otherwise).
+
+```
+electron/
+├── main.js             Window, app:// protocol, CSP, the mail IPC handlers
+├── preload.cjs         The one bridge the renderer gets
+├── csp.js              Content Security Policy for the app's pages
+└── mail/
+    ├── sessions.js     Allowlisted, validated sessions owned per window
+    ├── imap.js         MailTransport over imapflow + nodemailer
+    ├── certificate.js  Read a certificate so the user can choose to trust it
+    ├── tls.js          TLS options, including a pinned certificate
+    └── errors.js       Library errors → MailError codes
+```
+
+### Security notes
+
+- The renderer displays untrusted mail, so it runs sandboxed with no Node,
+  no sockets and an enforcing CSP. Only the main process opens connections.
+- Certificates are always verified. A self-hosted server's certificate can be
+  trusted for one account after the user has seen its fingerprint; it then
+  becomes that account's only trust anchor. STARTTLS is never optional when
+  selected.
 
 ## Code conventions
 

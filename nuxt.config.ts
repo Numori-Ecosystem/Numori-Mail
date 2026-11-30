@@ -128,6 +128,7 @@ export default defineNuxtConfig({
         'mdi:plus',
         'mdi:reply',
         'mdi:send-outline',
+        'mdi:server-network',
         'mdi:star-outline',
         'mdi:sync',
         'mdi:weather-night',

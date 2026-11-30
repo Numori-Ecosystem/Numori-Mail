@@ -1,0 +1,48 @@
+/**
+ * Desktop packaging, adapted from numori-notes.
+ *
+ * `files` includes the shared mail modules under app/mail, because the main
+ * process imports the error codes, the flag helpers and the preview builder
+ * from there rather than keeping second copies.
+ *
+ * @type {import('electron-builder').Configuration}
+ */
+export default {
+  appId: 'mail.numori.app',
+  productName: 'Numori Mail',
+  directories: {
+    output: 'dist-electron',
+  },
+  files: [
+    '.output/public/**/*',
+    'electron/**/*',
+    '!electron/**/__tests__/**',
+    'app/mail/errors.js',
+    'app/mail/transport.js',
+    'app/mail/mime/envelope.js',
+    'package.json',
+  ],
+  protocols: [{ name: 'Email', schemes: ['mailto'] }],
+  icon: 'icons/icon.png',
+  mac: {
+    category: 'public.app-category.productivity',
+    icon: 'icons/icon.icns',
+    target: ['dmg', 'zip'],
+  },
+  win: {
+    icon: 'icons/icon.ico',
+    target: ['nsis', 'portable'],
+  },
+  linux: {
+    icon: 'icons',
+    target: ['rpm', 'AppImage'],
+    category: 'Network;Email',
+  },
+  flatpak: {
+    runtime: 'org.freedesktop.Platform',
+    runtimeVersion: '25.08',
+    sdk: 'org.freedesktop.Sdk',
+    base: 'org.electronjs.Electron2.BaseApp',
+    baseVersion: '25.08',
+  },
+}

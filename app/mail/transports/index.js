@@ -16,11 +16,21 @@
  */
 import { MailError, MAIL_ERROR_CODES as E } from '../errors.js'
 import { createSampleTransport } from './samples.js'
+import { createIpcTransport } from './ipc.js'
 
 /** Protocol → async (account) => MailTransport | null. Platforms register here. */
 const factories = new Map()
 
 factories.set('mock', createSampleTransport)
+
+// Electron: IMAP and SMTP run in the main process, behind the preload bridge.
+const electronMail = typeof window !== 'undefined' ? window.electronAPI?.mail : null
+if (electronMail) {
+  factories.set('imap', async (account) => createIpcTransport(electronMail, account))
+}
+
+/** The platform's mail bridge, for things beyond transports (certificate probes). */
+export const platformMail = () => electronMail ?? null
 
 /**
  * Register a transport factory for a protocol on this platform.

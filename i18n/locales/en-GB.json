@@ -69,7 +69,8 @@
   "dev": {
     "loadSamples": "Load sample mailboxes",
     "removeSamples": "Remove sample mailboxes",
-    "simulateNewMail": "Simulate new mail"
+    "simulateNewMail": "Simulate new mail",
+    "addStalwart": "Add the development Stalwart account"
   },
   "sync": {
     "busy": "Syncing",

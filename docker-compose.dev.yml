@@ -5,9 +5,9 @@
 #   stalwart  — a real mail server speaking IMAP, POP3, SMTP and JMAP, used by
 #               the transport contract tests and for trying the app locally.
 #               Ports are offset by 10000 so they never clash with a mail
-#               server on the host. The admin UI is on http://localhost:18080;
-#               the generated admin password is printed in its first-run log:
-#                 docker logs numori-mail-stalwart-dev
+#               server on the host. It starts unconfigured; run
+#                 npm run dev:mail:setup
+#               once to configure it and create the test accounts.
 services:
   postgres:
     image: postgres:15-alpine
@@ -29,23 +29,31 @@ services:
       retries: 5
 
   stalwart:
-    image: stalwartlabs/stalwart:latest
+    # v1 follows the newest 1.x release (see Stalwart's "Choosing a tag").
+    image: stalwartlabs/stalwart:v1
     container_name: numori-mail-stalwart-dev
+    init: true
     restart: unless-stopped
+    environment:
+      # A fixed administrator for development, so `npm run dev:mail:setup`
+      # can configure the server without reading a random bootstrap password.
+      # Never use this on a server reachable from anywhere else.
+      STALWART_RECOVERY_ADMIN: admin:numori-dev-admin
     ports:
       - '10025:25' # SMTP (relay)
-      - '10587:587' # SMTP submission (STARTTLS)
       - '10465:465' # SMTP submission (implicit TLS)
-      - '10143:143' # IMAP (STARTTLS)
       - '10993:993' # IMAP (implicit TLS)
-      - '10110:110' # POP3 (STARTTLS)
       - '10995:995' # POP3 (implicit TLS)
-      - '18080:8080' # HTTP: JMAP and the admin UI
+      - '10443:443' # HTTPS: JMAP and the WebUI
+      - '127.0.0.1:18080:8080' # Setup and management API (HTTP, local only)
     volumes:
-      - stalwart_dev_data:/opt/stalwart
+      - stalwart_dev_etc:/etc/stalwart
+      - stalwart_dev_data:/var/lib/stalwart
 
 volumes:
   postgres_dev_data:
+    driver: local
+  stalwart_dev_etc:
     driver: local
   stalwart_dev_data:
     driver: local

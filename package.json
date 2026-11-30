@@ -43,9 +43,12 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev --host 0.0.0.0",
+    "dev:desktop": "VITE_DEV_SERVER_URL=http://localhost:3000 electron electron/main.js",
     "dev:db": "docker compose -f docker-compose.dev.yml up -d",
     "dev:db:stop": "docker compose -f docker-compose.dev.yml down",
+    "dev:mail:setup": "node scripts/stalwart-setup.mjs",
     "generate": "nuxt generate",
+    "build:desktop": "nuxt generate && electron-builder --config electron-builder.config.js",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "lint": "eslint . --max-warnings 0",
@@ -64,6 +67,8 @@
     "@vueuse/core": "^14.4.0",
     "@vueuse/nuxt": "^14.4.0",
     "dexie": "^4.4.4",
+    "imapflow": "^2.12.2",
+    "nodemailer": "^10.6.2",
     "numori-ui": "^0.6.0",
     "nuxt": "^4.5.1",
     "postal-mime": "^4.2.1",
@@ -76,6 +81,9 @@
     "@nuxt/eslint": "^1.16.0",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.3",
+    "concurrently": "^10.0.7",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^10.8.0",
     "fake-indexeddb": "^6.2.5",
     "husky": "^9.1.7",
@@ -84,5 +92,6 @@
     "prettier": "^3.9.6",
     "tailwindcss": "^4.3.3",
     "vitest": "^4.1.10"
-  }
+  },
+  "main": "electron/main.js"
 }

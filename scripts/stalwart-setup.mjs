@@ -1,0 +1,283 @@
+/**
+ * stalwart-setup.mjs — configure the development Stalwart mail server.
+ *
+ * Stalwart 1.x starts in bootstrap mode, serving only a setup API, until it is
+ * given a configuration. This script completes that setup through the JMAP
+ * management API, restarts the container into normal mode, and creates the
+ * test accounts the contract tests and manual testing use. It is idempotent:
+ * run it again and it only does what is missing.
+ *
+ *   docker compose -f docker-compose.dev.yml up -d
+ *   npm run dev:mail:setup
+ *
+ * Accounts (domain example.org, reserved for documentation, so nothing here
+ * can reach a real mailbox):
+ *
+ *   alex@example.org   numori-dev-alex      seeded with sample mail
+ *   sam@example.org    numori-dev-sam
+ *   contract-a@…, contract-b@…              used by the contract tests, which
+ *                                           empty them on every run
+ *
+ * Connect with IMAP localhost:10993, SMTP localhost:10465, POP3
+ * localhost:10995 (all implicit TLS, self-signed certificate), or JMAP at
+ * http://localhost:18080/.well-known/jmap.
+ *
+ * Approach adapted from jmap-webmail's dev/stalwart-setup.mjs
+ * (https://github.com/ludovicm67/jmap-webmail).
+ */
+import { execSync } from 'node:child_process'
+import { ImapFlow } from 'imapflow'
+import { buildMessage } from '../app/mail/mime/build.js'
+
+export const STALWART = {
+  base: process.env.STALWART_BASE ?? 'http://127.0.0.1:18080',
+  host: '127.0.0.1',
+  ports: { imap: 10993, smtp: 10465, pop3: 10995, smtpRelay: 10025 },
+  domain: 'example.org',
+  admin: { user: 'admin', pass: 'numori-dev-admin' },
+  users: [
+    { name: 'alex', pass: 'numori-dev-alex', description: 'Development user (seeded mail)' },
+    { name: 'sam', pass: 'numori-dev-sam', description: 'Second development user' },
+  ],
+  // The contract tests empty these mailboxes on every run; never use them by hand.
+  testUsers: [
+    {
+      name: 'contract-a',
+      pass: 'numori-contract-a',
+      description: 'Contract tests (emptied each run)',
+    },
+    {
+      name: 'contract-b',
+      pass: 'numori-contract-b',
+      description: 'Contract tests (emptied each run)',
+    },
+  ],
+}
+
+const CORE = 'urn:ietf:params:jmap:core'
+const MANAGEMENT = 'urn:stalwart:jmap'
+const CONTAINER = 'numori-mail-stalwart-dev'
+
+const basic = (user, pass) => `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`
+const ADMIN = basic(STALWART.admin.user, STALWART.admin.pass)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function jmap(methodCalls) {
+  const res = await fetch(`${STALWART.base}/jmap`, {
+    method: 'POST',
+    headers: { Authorization: ADMIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ using: [CORE, MANAGEMENT], methodCalls }),
+  })
+  if (!res.ok) throw new Error(`JMAP ${res.status}: ${await res.text()}`)
+  return res.json()
+}
+
+const result = (response) => response.methodResponses?.[0]?.[1] ?? {}
+
+async function waitHealthy(label) {
+  for (let i = 0; i < 90; i++) {
+    try {
+      if ((await fetch(`${STALWART.base}/healthz/live`)).ok) return
+    } catch {
+      // not up yet
+    }
+    await sleep(1000)
+  }
+  throw new Error(`Stalwart did not become healthy (${label})`)
+}
+
+async function completeBootstrap() {
+  const pending = (result(await jmap([['x:Bootstrap/get', {}, '0']])).list ?? []).length > 0
+  if (!pending) {
+    console.log('✓ Server already configured')
+    return
+  }
+  const set = result(
+    await jmap([
+      [
+        'x:Bootstrap/set',
+        {
+          update: {
+            singleton: {
+              // `defaultHostname` in Stalwart 1.2 (older 1.x releases called it
+              // `serverHostname`).
+              defaultHostname: `mail.${STALWART.domain}`,
+              defaultDomain: STALWART.domain,
+              requestTlsCertificate: false,
+              generateDkimKeys: false,
+              dataStore: { '@type': 'RocksDb', path: '/var/lib/stalwart/' },
+              blobStore: { '@type': 'Default' },
+              searchStore: { '@type': 'Default' },
+              inMemoryStore: { '@type': 'Default' },
+              directory: { '@type': 'Internal' },
+              dnsServer: { '@type': 'Manual' },
+              // A container has no /var/log/stalwart; log to the console so
+              // `docker logs` shows it.
+              tracer: { '@type': 'Stdout', level: 'info', ansi: false, enable: true },
+            },
+          },
+        },
+        '0',
+      ],
+    ]),
+  )
+  if (!set.updated || !('singleton' in set.updated)) {
+    throw new Error(`Bootstrap failed: ${JSON.stringify(set)}`)
+  }
+  console.log(`✓ Configured mail.${STALWART.domain}; restarting into normal mode`)
+  execSync(`docker restart ${CONTAINER}`, { stdio: 'ignore' })
+  await sleep(2000)
+  await waitHealthy('after restart')
+}
+
+async function createUsers() {
+  const domainId = (result(await jmap([['x:Domain/get', {}, '0']])).list ?? []).find(
+    (d) => d.name === STALWART.domain,
+  )?.id
+  if (!domainId) throw new Error(`Domain ${STALWART.domain} not found`)
+
+  const existing = new Set(
+    (result(await jmap([['x:Account/get', {}, '0']])).list ?? []).map((a) => a.emailAddress),
+  )
+  for (const user of [...STALWART.users, ...STALWART.testUsers]) {
+    const email = `${user.name}@${STALWART.domain}`
+    if (existing.has(email)) {
+      console.log(`✓ ${email} exists`)
+      continue
+    }
+    const created = result(
+      await jmap([
+        [
+          'x:Account/set',
+          {
+            create: {
+              u: {
+                '@type': 'User',
+                name: user.name,
+                domainId,
+                credentials: { 0: { '@type': 'Password', secret: user.pass } },
+                roles: { '@type': 'User' },
+                description: user.description,
+              },
+            },
+          },
+          '0',
+        ],
+      ]),
+    )
+    if (!created.created?.u) throw new Error(`Creating ${email} failed: ${JSON.stringify(created)}`)
+    console.log(`✓ Created ${email}`)
+  }
+}
+
+/**
+ * Give alex@example.org an inbox worth looking at: a few dozen messages over
+ * the last weeks, some unread, some flagged, some with HTML and attachments,
+ * plus a little in Sent and an Archive folder. Only when the inbox is empty.
+ */
+async function seedMail() {
+  const user = STALWART.users[0]
+  const email = `${user.name}@${STALWART.domain}`
+  const client = new ImapFlow({
+    host: STALWART.host,
+    port: STALWART.ports.imap,
+    secure: true,
+    auth: { user: email, pass: user.pass },
+    // Development seeding only, against the local container's self-signed
+    // certificate. The app itself pins the certificate instead.
+    tls: { rejectUnauthorized: false },
+    logger: false,
+  })
+  client.on('error', () => {})
+  await client.connect()
+  try {
+    const inbox = await client.status('INBOX', { messages: true })
+    if (inbox.messages > 0) {
+      console.log(`✓ ${email} already has mail`)
+      return
+    }
+    const people = [
+      ['Priya Raman', 'priya@example.com'],
+      ['Tomás Ferreira', 'tomas@example.net'],
+      ['Hannah Okafor', 'hannah@example.org'],
+      ['Northwind IT', 'helpdesk@northwind.example'],
+      ['Corner Books', 'orders@books.example.org'],
+    ]
+    const subjects = [
+      'Plans for Saturday',
+      'Your order has shipped',
+      'Re: Quarterly figures',
+      'Photos from the trip',
+      'Ticket #4821 updated',
+      'Agenda for Monday',
+      'Book club pick',
+      'Re: Flat viewing',
+    ]
+    const now = Date.now()
+    if (!(await client.list()).some((f) => f.path === 'Archive'))
+      await client.mailboxCreate('Archive')
+    for (let i = 0; i < 36; i++) {
+      const [name, address] = people[i % people.length]
+      const subject = subjects[i % subjects.length]
+      const html = i % 3 === 0
+      const { raw } = buildMessage({
+        from: { name, address },
+        to: [{ name: 'Alex', address: email }],
+        subject,
+        text: `Hi Alex,\n\nMessage ${i + 1} about “${subject}”.\n\nBest,\n${name}`,
+        html: html
+          ? `<p>Hi Alex,</p><p>Message <b>${i + 1}</b> about “${subject}”.</p><p>Best,<br>${name}</p>`
+          : undefined,
+        date: now - (36 - i) * 9 * 3_600_000,
+        attachments:
+          i % 7 === 0
+            ? [{ filename: 'details.txt', contentType: 'text/plain', content: 'Details.\n' }]
+            : [],
+      })
+      const flags = []
+      if (i < 30) flags.push('\\Seen')
+      if (i % 11 === 0) flags.push('\\Flagged')
+      await client.append(
+        i % 9 === 4 ? 'Archive' : 'INBOX',
+        Buffer.from(raw),
+        flags,
+        new Date(now - (36 - i) * 9 * 3_600_000),
+      )
+    }
+    const sent = (await client.list()).find((f) => f.specialUse === '\\Sent')?.path
+    if (sent) {
+      for (let i = 0; i < 4; i++) {
+        const [name, address] = people[i]
+        const { raw } = buildMessage({
+          from: { name: 'Alex', address: email },
+          to: [{ name, address }],
+          subject: `Re: ${subjects[i]}`,
+          text: 'Thanks — sounds good.',
+          date: now - i * 20 * 3_600_000,
+        })
+        await client.append(sent, Buffer.from(raw), ['\\Seen'])
+      }
+    }
+    console.log(`✓ Seeded mail for ${email}`)
+  } finally {
+    await client.logout()
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  try {
+    await waitHealthy('startup')
+    await completeBootstrap()
+    await createUsers()
+    await seedMail()
+    console.log('\nStalwart is ready:')
+    console.log(
+      `  IMAP ${STALWART.host}:${STALWART.ports.imap}  SMTP ${STALWART.host}:${STALWART.ports.smtp}  POP3 ${STALWART.host}:${STALWART.ports.pop3}  (TLS, self-signed)`,
+    )
+    console.log(`  JMAP ${STALWART.base}/.well-known/jmap`)
+    for (const u of STALWART.users) console.log(`  ${u.name}@${STALWART.domain} / ${u.pass}`)
+  } catch (error) {
+    console.error('✗', error.message)
+    process.exit(1)
+  }
+}

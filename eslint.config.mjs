@@ -48,4 +48,9 @@ export default withNuxt(
       'no-debugger': 'error',
     },
   },
+  {
+    // Command-line scripts report progress on the console by design.
+    files: ['scripts/**'],
+    rules: { 'no-console': 'off' },
+  },
 )

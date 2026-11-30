@@ -14,6 +14,7 @@
  *     badPassword,      // a transport whose credentials the server refuses
  *     deliver,          // (path, raw) => Promise — deliver as if from outside
  *     sent,             // () => Promise<Uint8Array[]> — what the server accepted to send
+ *     recipient,        // optional: address to send to (a real server needs a local one)
  *     cleanup,          // () => Promise
  *   }))
  *
@@ -59,12 +60,14 @@ export function defineTransportContract(name, setup) {
   describe(`MailTransport contract: ${name}`, () => {
     let ctx
     let t
+    // A real server can be slow to accept the first connection of a run.
+    const SLOW = 30_000
 
     beforeEach(async () => {
       ctx = await setup()
       t = assertTransport(ctx.transport)
       await t.connect()
-    })
+    }, SLOW)
 
     afterEach(async () => {
       await t?.close().catch(() => {})
@@ -226,10 +229,12 @@ export function defineTransportContract(name, setup) {
         await ctx.deliver('INBOX', sampleMessage(40))
         await ctx.deliver('INBOX', sampleMessage(41))
         const [a, b] = await t.fetchEnvelopes('INBOX', { last: 2 })
-        const archive = (await t.listFolders()).find((f) =>
-          f.specialUse.some((s) => /archive|all/i.test(s)),
-        )?.path
-        const target = archive ?? 'Trash'
+        const folders = await t.listFolders()
+        const byUse = (pattern) =>
+          folders.find((f) => f.specialUse.some((s) => pattern.test(s)))?.path
+        // Servers name these folders differently ("Trash", "Deleted Items"),
+        // so find one by its special use rather than by name.
+        const target = byUse(/archive|\\all/i) ?? byUse(/trash/i)
         const before = (await t.status(target)).messages
         await t.move('INBOX', [a.uid], target)
         await t.copy('INBOX', [b.uid], target)
@@ -268,7 +273,11 @@ export function defineTransportContract(name, setup) {
       when('search')(async () => {
         await ctx.deliver('INBOX', sampleMessage(60))
         await ctx.deliver('INBOX', sampleMessage(61))
-        const byText = await t.search('INBOX', { text: 'Needle-61' })
+        // Full-text indexes are often updated asynchronously after delivery.
+        const byText = await eventually(async () => {
+          const found = await t.search('INBOX', { text: 'Needle-61' })
+          return found.length ? found : null
+        })
         expect(byText).toHaveLength(1)
         const [env] = await t.fetchEnvelopes('INBOX', { uids: byText })
         expect(env.subject).toBe('Contract message 61')
@@ -314,10 +323,17 @@ export function defineTransportContract(name, setup) {
       'sends raw bytes to the given recipients',
       when('send')(async () => {
         const raw = sampleMessage(80)
-        const result = await t.send(raw, { from: 'user@example.org', to: ['someone@example.com'] })
-        expect(result.accepted).toEqual(['someone@example.com'])
-        const sent = await ctx.sent()
-        expect(decoder.decode(sent.at(-1))).toContain('Contract message 80')
+        const to = ctx.recipient ?? 'someone@example.com'
+        const from = ctx.sender ?? 'user@example.org'
+        const result = await t.send(raw, { from, to: [to] })
+        expect(result.accepted).toEqual([to])
+        const sent = await eventually(async () => {
+          const list = await ctx.sent()
+          return list.some((raw) => decoder.decode(raw).includes('Contract message 80'))
+            ? list
+            : null
+        }, 15_000)
+        expect(sent).toBeTruthy()
       }),
     )
 

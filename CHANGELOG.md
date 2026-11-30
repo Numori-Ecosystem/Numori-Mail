@@ -47,5 +47,21 @@ Notable changes to Numori Mail. The format follows
 - Sample mailboxes now run on mock mail servers that persist between reloads,
   and are synced by the real engine. "Simulate new mail" (development only)
   delivers a message that arrives over IDLE.
+- **Desktop app (Electron).** IMAP and SMTP run in the main process
+  (imapflow, nodemailer); the sandboxed renderer reaches them only through an
+  allowlisted IPC bridge that validates every call and keeps each window's
+  sessions to itself. Push uses a separate IDLE connection per watched
+  folder. The app's pages run under an enforcing Content Security Policy,
+  cannot navigate away or open windows, and are refused every browser
+  permission.
+- List previews on IMAP come from the first 2 KB of each message's text
+  part, fetched in batches, rather than from downloading whole messages.
+- Certificates are always verified. For a self-hosted server, one specific
+  certificate can be trusted per account (it then becomes that account's
+  only trust anchor); there is no "ignore certificate errors" option.
+- The IMAP transport passes the full contract suite against a real server
+  (Stalwart), and the IPC bridge passes it too, so nothing is lost crossing it.
 - Development services: PostgreSQL for the account API and a Stalwart mail
-  server (IMAP, POP3, SMTP, JMAP) for local testing.
+  server (IMAP, POP3, SMTP, JMAP) for local testing. `npm run dev:mail:setup`
+  configures Stalwart, creates the development and contract-test users, and
+  seeds sample mail.

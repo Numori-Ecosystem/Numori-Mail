@@ -18,8 +18,20 @@
         :statuses="sync.statuses.value"
         @select-view="onSelectView"
       >
-        <template v-if="isDev && hasFixtures" #footer>
+        <template v-if="isDev" #footer>
           <div class="space-y-1">
+            <UiButton
+              v-if="isDesktop && !hasStalwart"
+              variant="ghost"
+              color="gray"
+              size="sm"
+              block
+              @click="addStalwart"
+            >
+              <UiIcon name="mdi:server-network" class="size-4" />
+              {{ $t('dev.addStalwart') }}
+            </UiButton>
+            <template v-if="hasFixtures">
             <UiButton variant="ghost" color="gray" size="sm" block @click="simulateNewMail">
               <UiIcon name="mdi:email-plus-outline" class="size-4" />
               {{ $t('dev.simulateNewMail') }}
@@ -28,6 +40,7 @@
               <UiIcon name="mdi:broom" class="size-4" />
               {{ $t('dev.removeSamples') }}
             </UiButton>
+            </template>
           </div>
         </template>
       </MailSidebar>
@@ -53,6 +66,10 @@
         <UiButton v-if="isDev" variant="outline" color="gray" @click="loadSamples">
           <UiIcon name="mdi:flask-outline" class="size-4" />
           {{ $t('dev.loadSamples') }}
+        </UiButton>
+        <UiButton v-if="isDev && isDesktop" variant="outline" color="gray" @click="addStalwart">
+          <UiIcon name="mdi:server-network" class="size-4" />
+          {{ $t('dev.addStalwart') }}
         </UiButton>
       </UiEmptyState>
 
@@ -124,6 +141,7 @@ import {
   deliverSampleMessage,
   removeSampleAccounts,
 } from '~/mail/transports/samples.js'
+import { addDevStalwartAccount } from '~/mail/transports/devStalwart.js'
 
 const { t } = useI18n()
 const colorMode = useColorMode()
@@ -280,6 +298,10 @@ const { value: hasFixtures } = useLiveQuery(
   async () => (await db.accounts.filter((a) => a.fixture).count()) > 0,
   false,
 )
+const isDesktop = import.meta.client && !!window.electronAPI?.mail
+const hasStalwart = computed(() => mailbox.accounts.value.some((a) => a.id.startsWith('dev-stalwart')))
+const addStalwart = () =>
+  addDevStalwartAccount(db).catch((error) => console.error('[dev] Stalwart', error))
 const loadSamples = () => createSampleAccounts(db)
 const removeSamples = () => removeSampleAccounts(db)
 const simulateNewMail = () => {
