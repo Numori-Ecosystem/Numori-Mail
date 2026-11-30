@@ -152,7 +152,9 @@ export function createOutboxRunner({
   async function followUp(item) {
     await run(item.accountId, async (transport) => {
       const steps = []
-      if (item.sentPath && transport.capabilities?.append !== false) {
+      // JMAP files the sent copy as part of sending.
+      const filed = transport.capabilities?.sendStoresCopy === true
+      if (item.sentPath && !filed && transport.capabilities?.append !== false) {
         steps.push(() => transport.append(item.sentPath, item.raw, { flags: ['\\Seen'] }))
       }
       if (item.serverDraft) {

@@ -6,7 +6,7 @@
  * links open in the browser, and one instance runs at a time.
  *
  * Added for a mail client:
- *   • The mail transports (IMAP, SMTP) run here, behind the allowlisted IPC
+ *   • The mail transports (IMAP, POP3, SMTP, JMAP) run here, behind the allowlisted IPC
  *     API in mail/sessions.js. The renderer has no Node and no sockets.
  *   • The renderer is sandboxed, cannot navigate away from the app, cannot
  *     open windows, and is refused every permission (camera, notifications
@@ -21,6 +21,8 @@ import { CSP_HEADER, buildCsp } from './csp.js'
 import { createMailSessions, sanitiseConfig } from './mail/sessions.js'
 import { createImapTransport } from './mail/imap.js'
 import { createPop3Transport } from './mail/pop3.js'
+import { createJmapTransport } from '../app/mail/transports/jmap.js'
+import { createHttp } from './mail/http.js'
 import { probeCertificate } from './mail/certificate.js'
 import { discoverAccount, testAccount } from './mail/setup.js'
 
@@ -38,8 +40,15 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 // ── Mail sessions ────────────────────────────────────────────────────────
+/** Protocol → transport. JMAP is the shared JavaScript one, given HTTPS from here. */
+const FACTORIES = {
+  imap: createImapTransport,
+  pop3: createPop3Transport,
+  jmap: (config) => createJmapTransport(config, { http: createHttp(config.incoming) }),
+}
+
 const mail = createMailSessions({
-  factories: { imap: createImapTransport, pop3: createPop3Transport },
+  factories: FACTORIES,
   emit: (ownerId, payload) => {
     const contents = BrowserWindow.getAllWindows()
       .map((w) => w.webContents)
@@ -97,8 +106,10 @@ handle('mail:discover', async (_owner, email) => {
 })
 handle('mail:test', async (_owner, rawConfig) => {
   const config = sanitiseConfig(rawConfig)
-  const factory = { imap: createImapTransport, pop3: createPop3Transport }[config?.protocol]
-  if (!config || !factory || !config.outgoing) {
+  const factory =
+    config && Object.hasOwn(FACTORIES, config.protocol) ? FACTORIES[config.protocol] : null
+  // JMAP sends over the same endpoint; the others need an outgoing server.
+  if (!config || !factory || (!config.outgoing && config.protocol !== 'jmap')) {
     return {
       ok: false,
       error: { code: 'PROTOCOL_ERROR', message: 'Invalid account configuration' },

@@ -43,12 +43,17 @@
           <div class="min-w-0 flex-1 text-sm">
             <p class="font-medium text-gray-900 dark:text-gray-100">{{ s.email }}</p>
             <p class="text-gray-500 dark:text-gray-400">{{ foundText }}</p>
-            <p v-if="s.incoming.host" class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400">
+            <p v-if="setup.isJmap.value" class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400">JMAP · {{ s.incoming.sessionUrl }}</p>
+            <p v-else-if="s.incoming.host" class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400">
               {{ s.incoming.host }}:{{ s.incoming.port }} · {{ s.outgoing.host }}:{{ s.outgoing.port }}
             </p>
           </div>
           <UiButton variant="ghost" color="gray" size="xs" @click="setup.editSettings()">{{ $t('setup.edit') }}</UiButton>
         </div>
+        <!-- The domain offers JMAP as well as IMAP (or POP3): let the user pick. -->
+        <UiFormField v-if="s.discovery?.jmap && s.discovery?.incoming" :label="$t('setup.connectWith')" :hint="setup.isJmap.value ? $t('setup.jmapHint') : ''">
+          <UiSegmented :model-value="s.protocol" block size="sm" :options="choiceOptions" @update:model-value="setup.setProtocol($event)" />
+        </UiFormField>
         <UiAlert v-if="s.protocol === 'pop3'" color="blue" icon="mdi:information-outline">{{ $t('setup.pop3Note') }}</UiAlert>
 
         <!-- What this provider needs -->
@@ -101,12 +106,27 @@
             :options="[
               { value: 'imap', label: 'IMAP' },
               { value: 'pop3', label: 'POP3' },
+              { value: 'jmap', label: 'JMAP' },
             ]"
             @update:model-value="setup.setProtocol($event)"
           />
         </UiFormField>
         <UiAlert v-if="s.protocol === 'pop3'" color="blue" icon="mdi:information-outline">{{ $t('setup.pop3Note') }}</UiAlert>
-        <fieldset v-for="kind in ['incoming', 'outgoing']" :key="kind" class="space-y-3">
+        <!-- JMAP: one address for reading and sending -->
+        <fieldset v-if="setup.isJmap.value" class="space-y-3">
+          <legend class="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $t('setup.jmapServer') }}</legend>
+          <UiFormField :label="$t('setup.sessionUrl')" :hint="$t('setup.sessionUrlHint')" :error="sessionUrlError">
+            <UiInput v-model="s.incoming.sessionUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://mail.example.com/.well-known/jmap" />
+          </UiFormField>
+          <UiFormField :label="$t('setup.username')">
+            <UiInput v-model="s.incoming.username" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          </UiFormField>
+          <p v-if="jmapTestError" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ jmapTestError }}</p>
+          <p v-else-if="s.test.incoming?.ok && s.test.outgoing?.ok" class="flex items-center gap-1 text-sm text-success-700 dark:text-success-300">
+            <UiIcon name="mdi:check" class="size-4" aria-hidden="true" />{{ $t('setup.serverOk') }}
+          </p>
+        </fieldset>
+        <fieldset v-for="kind in setup.isJmap.value ? [] : ['incoming', 'outgoing']" :key="kind" class="space-y-3">
           <legend class="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
             {{ kind === 'incoming' && s.protocol === 'pop3' ? $t('setup.incomingPop3') : $t(`setup.${kind}`) }}
           </legend>
@@ -148,7 +168,7 @@
         <p class="text-xs text-gray-500 dark:text-gray-400">{{ $t('setup.encryptedOnly') }}</p>
         <div class="flex items-center justify-between gap-3 pt-1">
           <UiButton variant="ghost" color="gray" @click="setup.back()">{{ $t('setup.back') }}</UiButton>
-          <UiButton type="submit" :disabled="!s.password || !s.incoming.host || !s.outgoing.host">{{ $t('setup.signIn') }}</UiButton>
+          <UiButton type="submit" :disabled="!s.password || !setup.complete.value">{{ $t('setup.signIn') }}</UiButton>
         </div>
       </form>
 
@@ -223,6 +243,7 @@
  * @emits {void} close
  */
 import { ACCOUNT_COLORS, accountColorClasses } from '~/utils/accountColors.js'
+import { jmapEndpoint } from '~/composables/useAccountSetup.js'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -288,10 +309,29 @@ const generalError = computed(() => {
   return t(key) === key ? t('errors.generic') : t(key)
 })
 
+/** Protocols to choose between on the password step. */
+const choiceOptions = computed(() => [
+  { value: 'jmap', label: 'JMAP' },
+  { value: s.discovery?.protocol ?? 'imap', label: (s.discovery?.protocol ?? 'imap').toUpperCase() },
+])
+
+const sessionUrlError = computed(() =>
+  s.incoming.sessionUrl?.trim() && !jmapEndpoint(s.incoming.sessionUrl) ? t('setup.errors.sessionUrl') : '',
+)
+
+/** A JMAP failure: signing in first; if that worked, sending. */
+const jmapTestError = computed(() => {
+  if (s.test.incoming?.error?.code === 'UNSUPPORTED') return t('setup.errors.noJmap')
+  if (s.test.incoming?.error) return testError('incoming')
+  if (s.test.outgoing?.error?.code === 'UNSUPPORTED') return t('setup.errors.jmapNoSending')
+  return s.test.outgoing?.error ? testError('outgoing') : ''
+})
+
 function testError(kind) {
   const error = s.test[kind]?.error
   if (!error) return ''
-  const server = `${s[kind].host}:${s[kind].port}`
+  const endpoint = setup.isJmap.value ? jmapEndpoint(s.incoming.sessionUrl) : s[kind]
+  const server = `${endpoint?.host}:${endpoint?.port}`
   switch (error.code) {
     case 'AUTH_FAILED':
       return t('setup.errors.serverAuth')

@@ -49,17 +49,19 @@ const NAME_GUESSES = [
  *
  * @param {object} folder
  * @param {string} folder.path Full path, e.g. `INBOX.Sent` or `[Gmail]/Sent Mail`.
+ * @param {string} [folder.name] Display name (the last path segment, decoded).
  * @param {string} [folder.delimiter] Hierarchy delimiter.
  * @param {string[]} [folder.specialUse] Special-use flags, e.g. `['\\Sent']`.
  * @returns {string | null}
  */
-export function detectRole({ path, delimiter = '/', specialUse = [] }) {
+export function detectRole({ path, name, delimiter = '/', specialUse = [] }) {
   for (const flag of specialUse) {
     const role = SPECIAL_USE[String(flag).toLowerCase()]
     if (role) return role
   }
   if (/^inbox$/i.test(path)) return 'inbox'
-  const leaf = delimiter ? path.split(delimiter).pop() : path
+  // The display name where there is one: a JMAP folder's path is an opaque id.
+  const leaf = name ?? (delimiter ? path.split(delimiter).pop() : path)
   for (const [role, pattern] of NAME_GUESSES) {
     if (pattern.test(leaf)) return role
   }

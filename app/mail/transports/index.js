@@ -5,7 +5,7 @@
  *   ─────────  ──────────────────  ────────────────────  ───────────
  *   imap       IPC → imapflow      Rust core (plugin)    —
  *   pop3       IPC → POP3 client   Rust core (plugin)    —
- *   jmap       JS over HTTP        JS over HTTP          —
+ *   jmap       IPC → jmap.js       jmap.js, native HTTP  —
  *   ews        JS over HTTP        JS over HTTP          —
  *   mock       —                   —                     sample servers
  *
@@ -23,11 +23,13 @@ const factories = new Map()
 
 factories.set('mock', createSampleTransport)
 
-// Electron: IMAP and SMTP run in the main process, behind the preload bridge.
+// Electron: every protocol runs in the main process, behind the preload
+// bridge. JMAP is the shared jmap.js there too, because only the main process
+// can reach another server (the page's CSP allows the app alone).
 const electronMail = typeof window !== 'undefined' ? window.electronAPI?.mail : null
 if (electronMail) {
-  factories.set('imap', async (account) => createIpcTransport(electronMail, account))
-  factories.set('pop3', async (account) => createIpcTransport(electronMail, account))
+  for (const protocol of ['imap', 'pop3', 'jmap'])
+    factories.set(protocol, async (account) => createIpcTransport(electronMail, account))
 }
 
 /** The platform's mail bridge, for things beyond transports (certificate probes). */

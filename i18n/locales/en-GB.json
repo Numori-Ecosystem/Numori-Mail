@@ -327,7 +327,7 @@
     "open": "Add account",
     "close": "Close",
     "unavailable": "Adding accounts works in the Numori Mail desktop app. The phone apps follow soon.",
-    "intro": "Numori Mail works with any email address that offers IMAP and SMTP, which is almost all of them.",
+    "intro": "Numori Mail works with any email address that offers IMAP, POP3 or JMAP, which is almost all of them.",
     "yourName": "Your name",
     "yourNameHint": "Shown to the people you write to.",
     "email": "Email address",
@@ -408,11 +408,19 @@
       "serverAuth": "The server didn’t accept the username or password.",
       "unreachable": "Nothing answered at {server}.",
       "timeout": "{server} took too long to answer.",
-      "tls": "A secure connection to {server} couldn’t be made."
+      "tls": "A secure connection to {server} couldn’t be made.",
+      "sessionUrl": "Enter an address that starts with https://.",
+      "noJmap": "No JMAP service answered at this address.",
+      "jmapNoSending": "Signed in, but this server doesn’t let JMAP apps send mail."
     },
-    "protocol": "Incoming protocol",
+    "protocol": "Protocol",
     "incomingPop3": "Incoming mail (POP3)",
-    "pop3Note": "POP3 reaches only the inbox. Read and flagged marks stay on this device, and other devices see the mail as unread; there are no server folders for Sent, Drafts or Archive. Choose IMAP if your provider offers it."
+    "pop3Note": "POP3 reaches only the inbox. Read and flagged marks stay on this device, and other devices see the mail as unread; there are no server folders for Sent, Drafts or Archive. Choose IMAP if your provider offers it.",
+    "connectWith": "Connect with",
+    "jmapHint": "JMAP is the newer protocol: new mail arrives at once and sending needs no separate server. Choose the other if signing in fails.",
+    "jmapServer": "JMAP server",
+    "sessionUrl": "Address",
+    "sessionUrlHint": "The https:// address your provider gives for JMAP, often ending in /.well-known/jmap."
   },
   "search": {
     "label": "Search mail",
@@ -540,7 +548,8 @@
       "removeHint": "Deletes its mail from this device only; nothing changes on the server",
       "removeTitle": "Remove {name}?",
       "removeBody": "Its mail, drafts and anything not yet sent are deleted from this device. The mailbox itself, on the server, is not touched; you can add it again at any time.",
-      "keep": "Keep it"
+      "keep": "Keep it",
+      "jmap": "JMAP"
     },
     "about": {
       "description": "Numori Mail",

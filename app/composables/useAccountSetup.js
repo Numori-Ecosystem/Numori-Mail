@@ -42,7 +42,26 @@ const blankServer = (kind) => ({
   security: 'tls',
   username: '',
   trustedCertificate: null,
+  // JMAP: one HTTPS address replaces both servers.
+  ...(kind === 'incoming' ? { sessionUrl: '' } : {}),
 })
+
+/** The host and port of a JMAP session URL, or null when it is not https://. */
+export function jmapEndpoint(url) {
+  try {
+    const parsed = new URL(String(url ?? '').trim())
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null
+    return { host: parsed.hostname.replace(/^\[|\]$/g, ''), port: Number(parsed.port || 443) }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * JMAP is chosen over IMAP when the domain announces it in DNS, or offers
+ * nothing else. A mere answer at /.well-known/jmap is offered as a choice.
+ */
+const preferJmap = (found) => !!found?.jmap && (found.jmapVia === 'srv' || !found.incoming)
 
 export const useAccountSetup = () => {
   const bridge = platformMail()
@@ -53,7 +72,7 @@ export const useAccountSetup = () => {
     name: '',
     email: '',
     password: '',
-    /** 'imap' or 'pop3'. */
+    /** 'imap', 'pop3' or 'jmap'. */
     protocol: 'imap',
     discovery: null,
     provider: null,
@@ -123,9 +142,14 @@ export const useAccountSetup = () => {
     }
     fill('incoming', found?.incoming)
     fill('outgoing', found?.outgoing)
+    state.incoming.sessionUrl = found?.jmap ?? ''
+    if (!state.incoming.username) state.incoming.username = parts.value.email
+    if (preferJmap(found)) state.protocol = 'jmap'
     state.accountName = state.provider?.name ?? parts.value.domain
     state.step =
-      found?.incoming && found?.outgoing ? 'password' : state.provider ? 'password' : 'manual'
+      state.protocol === 'jmap' || (found?.incoming && found?.outgoing) || state.provider
+        ? 'password'
+        : 'manual'
   }
 
   /** The provider can be used with a password (normal, app password or bridge). */
@@ -133,10 +157,45 @@ export const useAccountSetup = () => {
     () => !state.provider || !['oauth', 'unsupported'].includes(state.provider.auth),
   )
 
+  const isJmap = computed(() => state.protocol === 'jmap')
+
+  /** Every setting needed to sign in is there. */
+  const complete = computed(() =>
+    isJmap.value
+      ? !!jmapEndpoint(state.incoming.sessionUrl)
+      : !!state.incoming.host && !!state.outgoing.host,
+  )
+
+  /** The account's servers as saved (and as sent to the sign-in test). */
+  function servers() {
+    const clean = (s) => ({
+      host: s.host.trim(),
+      port: Number(s.port),
+      security: s.security,
+      username: s.username.trim(),
+      ...(s.trustedCertificate ? { trustedCertificate: s.trustedCertificate } : {}),
+    })
+    if (isJmap.value) {
+      const sessionUrl = state.incoming.sessionUrl.trim()
+      return {
+        incoming: {
+          sessionUrl,
+          ...jmapEndpoint(sessionUrl),
+          security: 'tls',
+          username: state.incoming.username.trim(),
+          ...(state.incoming.trustedCertificate
+            ? { trustedCertificate: state.incoming.trustedCertificate }
+            : {}),
+        },
+        outgoing: null,
+      }
+    }
+    return { incoming: clean(state.incoming), outgoing: clean(state.outgoing) }
+  }
+
   const config = () => ({
     protocol: state.protocol,
-    incoming: { ...toRaw(state.incoming) },
-    outgoing: { ...toRaw(state.outgoing) },
+    ...servers(),
     auth: { method: 'password', password: state.password },
   })
 
@@ -147,7 +206,7 @@ export const useAccountSetup = () => {
       state.error = 'noPassword'
       return
     }
-    if (!state.incoming.host || !state.outgoing.host) {
+    if (!complete.value) {
       state.step = 'manual'
       state.error = 'incomplete'
       return
@@ -167,7 +226,8 @@ export const useAccountSetup = () => {
       state.step = 'done'
       return
     }
-    const tlsFailures = ['incoming', 'outgoing'].filter(
+    // JMAP has one server: its certificate problem is the incoming one.
+    const tlsFailures = (isJmap.value ? ['incoming'] : ['incoming', 'outgoing']).filter(
       (k) => state.test[k].error?.code === 'TLS_ERROR' && !state[k].trustedCertificate,
     )
     if (tlsFailures.length) {
@@ -179,7 +239,9 @@ export const useAccountSetup = () => {
       }
     }
     // A wrong password goes back to the password; anything else to the settings.
-    const auth = [incoming, outgoing].every((r) => r.ok || r.error?.code === 'AUTH_FAILED')
+    // (JMAP checks sending only once signed in, so then only sign-in counts.)
+    const checked = isJmap.value && !incoming.ok ? [incoming] : [incoming, outgoing]
+    const auth = checked.every((r) => r.ok || r.error?.code === 'AUTH_FAILED')
     state.step = auth && from !== 'manual' ? 'password' : 'manual'
   }
 
@@ -187,7 +249,10 @@ export const useAccountSetup = () => {
   async function collectCertificates(kinds) {
     const seen = new Map()
     for (const kind of kinds) {
-      const s = state[kind]
+      const s =
+        kind === 'incoming' && isJmap.value
+          ? { ...jmapEndpoint(state.incoming.sessionUrl), security: 'tls' }
+          : state[kind]
       const response = await bridge
         .probeCertificate({
           host: s.host,
@@ -238,13 +303,6 @@ export const useAccountSetup = () => {
     const accounts = await db.accounts.toArray()
     const now = Date.now()
     const id = crypto.randomUUID()
-    const clean = (s) => ({
-      host: s.host.trim(),
-      port: Number(s.port),
-      security: s.security,
-      username: s.username.trim(),
-      ...(s.trustedCertificate ? { trustedCertificate: s.trustedCertificate } : {}),
-    })
     const account = {
       id,
       name: state.accountName.trim() || p.domain,
@@ -252,13 +310,13 @@ export const useAccountSetup = () => {
       color: state.color,
       protocol: state.protocol,
       providerId: state.provider?.id ?? null,
-      incoming: clean(state.incoming),
-      outgoing: clean(state.outgoing),
+      ...servers(),
       auth: { method: 'password', password: state.password },
       identities: [
         { id: crypto.randomUUID(), name: state.name.trim(), email: p.email, signature: '' },
       ],
-      saveSentCopy: !state.provider?.savesSent,
+      // A JMAP server files the sent copy as part of sending.
+      saveSentCopy: !state.provider?.savesSent && !isJmap.value,
       sortOrder: accounts.length,
       createdAt: now,
       updatedAt: now,
@@ -278,6 +336,8 @@ export const useAccountSetup = () => {
     state,
     parts,
     canUsePassword,
+    isJmap,
+    complete,
     reset,
     lookUp,
     signIn,
@@ -286,10 +346,14 @@ export const useAccountSetup = () => {
     /** Switch the incoming protocol, moving a default port with it. */
     setProtocol(protocol) {
       const s = state.incoming
-      const from = portsFor('incoming', state.protocol)[s.security]
+      if (protocol !== 'jmap' && state.protocol !== 'jmap') {
+        const from = portsFor('incoming', state.protocol)[s.security]
+        if (s.port === from) s.port = portsFor('incoming', protocol)[s.security]
+      }
+      if (protocol === 'jmap' && !s.sessionUrl) s.sessionUrl = state.discovery?.jmap ?? ''
       state.protocol = protocol
-      if (s.port === from) s.port = portsFor('incoming', protocol)[s.security]
       s.trustedCertificate = null
+      state.test = { incoming: null, outgoing: null }
     },
     suggestColor,
     save,
@@ -304,7 +368,8 @@ export const useAccountSetup = () => {
         state.step = state.returnTo
         return
       }
-      state.step = state.step === 'manual' && state.discovery?.incoming ? 'password' : 'email'
+      const found = state.discovery?.incoming || state.discovery?.jmap
+      state.step = state.step === 'manual' && found ? 'password' : 'email'
     },
   }
 }

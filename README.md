@@ -28,11 +28,9 @@ protocols need, so a web version would require our servers to relay your mail.
 
 | Protocol            | Status                                                           |
 | ------------------- | ---------------------------------------------------------------- |
-| Protocol            | Status                                                           |
-| ------------------- | ---------------------------------------------------------------- |
 | IMAP, SMTP          | Desktop. Phones next (Rust mail core).                           |
 | POP3                | Desktop. Phones next (Rust mail core).                           |
-| JMAP                | Planned for the first release                                    |
+| JMAP                | Desktop. Phones next (the same JavaScript, over native HTTPS).   |
 | Exchange (EWS)      | On-premises Exchange Server only                                 |
 | Exchange ActiveSync | Not yet — it needs a Microsoft licence. We plan to add it later. |
 
@@ -43,6 +41,13 @@ POP3 reaches only the inbox, so a POP3 account has one folder; read and
 flagged marks are kept on the device (the server has nowhere to store them),
 and there is no Archive, Junk or moving. Mail stays on the server until you
 delete it. Choose IMAP when your provider offers both.
+
+JMAP needs one `https://` address (often ending in `/.well-known/jmap`)
+instead of two servers, and sends without SMTP; the server files the sent
+copy itself. New mail arrives by push. The wizard picks JMAP when the domain
+announces it in DNS (`_jmap._tcp`), and offers it as a choice when it only
+answers at `/.well-known/jmap`. Sign-in is with a password; servers that
+want an API token (Fastmail) connect over IMAP for now.
 
 ## Prerequisites
 
@@ -68,10 +73,12 @@ npm run dev:mail:setup
 ```
 
 That creates `alex@example.org` (password `numori-dev-alex`, seeded with
-sample mail) and `sam@example.org` (`numori-dev-sam`), plus two users the
+sample mail) and `sam@example.org` (`numori-dev-sam`), plus the users the
 contract tests empty on every run. Ports are offset by 10000: IMAP 10993,
-SMTP 10465, POP3 10995 (all implicit TLS with a self-signed certificate), and
-the management and JMAP API on `http://127.0.0.1:18080`.
+SMTP 10465, POP3 10995, JMAP `https://127.0.0.1:10443/.well-known/jmap` (all
+TLS with a self-signed certificate), and the management API on
+`http://127.0.0.1:18080`. The setup also stops Stalwart banning the host
+after the tests' deliberate wrong passwords, and raises its rate limits.
 
 STARTTLS is offered too, on IMAP 10143 and submission 10587.
 

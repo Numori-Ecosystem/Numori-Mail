@@ -120,7 +120,8 @@ export function folderToRow(account, remote, existing) {
     path: remote.path,
     name: remote.name,
     delimiter: remote.delimiter,
-    parentPath: parentOf(remote.path, remote.delimiter),
+    parentPath:
+      remote.parentPath !== undefined ? remote.parentPath : parentOf(remote.path, remote.delimiter),
     role: detectRole(remote),
     specialUse: remote.specialUse,
     selectable: remote.selectable,
@@ -197,6 +198,8 @@ export function createAccountSync({ db, account, transport }) {
 
     // 2. New messages.
     let envelopes = []
+    /** The whole folder's flags, when step 2 had to list it anyway. */
+    let listing = null
     if (firstSync) {
       envelopes = await transport.fetchEnvelopes(path, { last: INITIAL_WINDOW })
     } else if (caps.orderedUids && folder.uidNext !== null) {
@@ -205,8 +208,8 @@ export function createAccountSync({ db, account, transport }) {
       }
     } else {
       // No ordering: compare full lists. `fetchFlags` with no uids lists all.
-      const all = await transport.fetchFlags(path, {})
-      const fresh = all.filter((s) => !cached.has(String(s.uid))).map((s) => s.uid)
+      listing = await transport.fetchFlags(path, {})
+      const fresh = listing.filter((s) => !cached.has(String(s.uid))).map((s) => s.uid)
       if (fresh.length) {
         envelopes = await transport.fetchEnvelopes(path, { uids: fresh.slice(-INITIAL_WINDOW) })
       }
@@ -228,7 +231,10 @@ export function createAccountSync({ db, account, transport }) {
       if (caps.condstore && folder.highestModseq && !countDropped) {
         flagStates = await transport.fetchFlags(path, { changedSince: folder.highestModseq })
       } else {
-        flagStates = await transport.fetchFlags(path, { uids: cachedUids })
+        // The listing from step 2 already holds every cached message's flags.
+        flagStates = listing
+          ? listing.filter((s) => cached.has(String(s.uid)))
+          : await transport.fetchFlags(path, { uids: cachedUids })
         const present = new Set(flagStates.map((s) => String(s.uid)))
         vanished = cachedUids.filter((uid) => !present.has(String(uid)))
       }

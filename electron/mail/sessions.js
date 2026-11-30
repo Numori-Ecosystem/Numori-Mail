@@ -80,31 +80,69 @@ const METHODS = Object.assign(Object.create(null), {
 })
 
 const SECURITY = new Set(['tls', 'starttls', 'none'])
+const HOST = /^[A-Za-z0-9.:[\]-]{1,253}$/
+const isCertificate = (v) =>
+  v === undefined || v === null || (typeof v === 'string' && v.length < 20_000)
 
 function validServer(s) {
   return (
     s &&
     typeof s.host === 'string' &&
-    /^[A-Za-z0-9.:[\]-]{1,253}$/.test(s.host) &&
+    HOST.test(s.host) &&
     Number.isInteger(s.port) &&
     s.port > 0 &&
     s.port < 65536 &&
     SECURITY.has(s.security) &&
     typeof s.username === 'string' &&
     s.username.length <= 320 &&
-    (s.trustedCertificate === undefined ||
-      s.trustedCertificate === null ||
-      (typeof s.trustedCertificate === 'string' && s.trustedCertificate.length < 20_000))
+    isCertificate(s.trustedCertificate)
   )
+}
+
+/**
+ * A JMAP session URL: https only, no credentials in it. The host and port the
+ * certificate probe and the account list show are taken from it.
+ */
+function jmapServer(s) {
+  if (!s || typeof s.sessionUrl !== 'string' || s.sessionUrl.length > 2048) return null
+  let url
+  try {
+    url = new URL(s.sessionUrl)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) return null
+  const host = url.hostname.replace(/^\[|\]$/g, '')
+  if (!HOST.test(host)) return null
+  if (typeof s.username !== 'string' || s.username.length > 320) return null
+  if (!isCertificate(s.trustedCertificate)) return null
+  return {
+    sessionUrl: url.href,
+    host,
+    port: Number(url.port || 443),
+    security: 'tls',
+    username: s.username,
+    trustedCertificate: s.trustedCertificate || undefined,
+  }
 }
 
 /** Only the fields a transport needs survive into the main process. */
 export function sanitiseConfig(config) {
   if (!config || typeof config !== 'object') return null
   const { protocol, incoming, outgoing, auth } = config
-  if (typeof protocol !== 'string' || !validServer(incoming)) return null
-  if (outgoing && !validServer(outgoing)) return null
+  if (typeof protocol !== 'string') return null
   if (!auth || (auth.method !== 'password' && auth.method !== 'oauth2')) return null
+  const cleanAuth =
+    auth.method === 'oauth2'
+      ? { method: 'oauth2', accessToken: String(auth.accessToken ?? '') }
+      : { method: 'password', password: String(auth.password ?? '') }
+  // JMAP: one HTTPS endpoint for everything, sending included.
+  if (protocol === 'jmap') {
+    const server = jmapServer(incoming)
+    return server ? { protocol, incoming: server, outgoing: null, auth: cleanAuth } : null
+  }
+  if (!validServer(incoming)) return null
+  if (outgoing && !validServer(outgoing)) return null
   const pick = (s) =>
     s && {
       host: s.host,
@@ -113,15 +151,7 @@ export function sanitiseConfig(config) {
       username: s.username,
       trustedCertificate: s.trustedCertificate || undefined,
     }
-  return {
-    protocol,
-    incoming: pick(incoming),
-    outgoing: pick(outgoing),
-    auth:
-      auth.method === 'oauth2'
-        ? { method: 'oauth2', accessToken: String(auth.accessToken ?? '') }
-        : { method: 'password', password: String(auth.password ?? '') },
-  }
+  return { protocol, incoming: pick(incoming), outgoing: pick(outgoing), auth: cleanAuth }
 }
 
 const serialise = (error) => {

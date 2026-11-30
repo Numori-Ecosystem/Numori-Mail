@@ -201,6 +201,9 @@ const server = (template, parts) =>
  * @property {{ host: string, port: number, security: string, username: string } | null} outgoing
  * @property {boolean} oauthOffered The servers accept OAuth (from autoconfig).
  * @property {string | null} jmap A JMAP session URL the domain advertises.
+ * @property {'srv' | 'wellKnown' | null} jmapVia How it was found: a DNS SRV
+ *   record is a deliberate announcement; an answer at /.well-known/jmap may
+ *   be any web server's catch-all.
  */
 
 /**
@@ -226,8 +229,11 @@ export async function discover(email, net) {
       outgoing: null,
       oauthOffered: false,
       jmap: null,
+      jmapVia: null,
     }
   const { domain } = parts
+  let jmap = null
+  let jmapVia = null
   const result = (source, provider, incoming, outgoing, extra = {}) => ({
     source,
     protocol: 'imap',
@@ -235,7 +241,8 @@ export async function discover(email, net) {
     incoming,
     outgoing,
     oauthOffered: false,
-    jmap: null,
+    jmap,
+    jmapVia,
     ...extra,
   })
 
@@ -262,15 +269,17 @@ export async function discover(email, net) {
     ],
   )
 
-  let jmap = null
   const jmapTarget = bestSrv(jmapSrv)
-  if (jmapTarget)
+  if (jmapTarget) {
     jmap = `https://${jmapTarget.host}${jmapTarget.port === 443 ? '' : `:${jmapTarget.port}`}/.well-known/jmap`
-  else if (
+    jmapVia = 'srv'
+  } else if (
     net.exists &&
     (await net.exists(`https://${domain}/.well-known/jmap`).catch(() => false))
-  )
+  ) {
     jmap = `https://${domain}/.well-known/jmap`
+    jmapVia = 'wellKnown'
+  }
 
   const mxProvider = providerForMx(mx)
 

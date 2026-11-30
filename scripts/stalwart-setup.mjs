@@ -15,12 +15,14 @@
  *
  *   alex@example.org   numori-dev-alex      seeded with sample mail
  *   sam@example.org    numori-dev-sam
- *   contract-a@…, contract-b@…              used by the contract tests, which
- *                                           empty them on every run
+ *   contract-a@ … contract-f@…              used by the contract tests (IMAP,
+ *                                           POP3, JMAP), which empty them on
+ *                                           every run
  *
  * Connect with IMAP localhost:10993, SMTP localhost:10465, POP3
  * localhost:10995 (all implicit TLS, self-signed certificate), or JMAP at
- * http://localhost:18080/.well-known/jmap.
+ * https://localhost:10443/.well-known/jmap (its URLs name mail.example.org;
+ * the app maps that name to 127.0.0.1:10443, see electron/mail/http.js).
  *
  * Approach adapted from jmap-webmail's dev/stalwart-setup.mjs
  * (https://github.com/ludovicm67/jmap-webmail).
@@ -39,6 +41,7 @@ export const STALWART = {
     submission: 10587,
     pop3: 10995,
     smtpRelay: 10025,
+    https: 10443,
   },
   domain: 'example.org',
   admin: { user: 'admin', pass: 'numori-dev-admin' },
@@ -68,6 +71,17 @@ export const STALWART = {
       name: 'contract-d',
       pass: 'numori-contract-d',
       description: 'POP3 contract tests (emptied each run)',
+    },
+    // And a third, for the JMAP contract.
+    {
+      name: 'contract-e',
+      pass: 'numori-contract-e',
+      description: 'JMAP contract tests (emptied each run)',
+    },
+    {
+      name: 'contract-f',
+      pass: 'numori-contract-f',
+      description: 'JMAP contract tests (emptied each run)',
     },
   ],
 }
@@ -174,6 +188,84 @@ export async function ensureStarttlsListeners() {
   execSync(`docker restart ${CONTAINER}`, { stdio: 'ignore' })
   await sleep(2000)
   await waitHealthy('after adding listeners')
+}
+
+/**
+ * Limits for a development server. The contract tests sign in with wrong
+ * passwords on purpose and make thousands of requests a minute, and Stalwart
+ * would ban the address (every port, the management API included, then drops
+ * the connection) or answer "too many requests". So Docker's private
+ * networks, where the host's connections come from, are never banned, an
+ * earlier ban is lifted, and the per-account rate limits are raised.
+ *
+ * When a ban is already in place the API is unreachable from the host, so
+ * this goes through `docker exec` to the server's own loopback.
+ */
+const DEV_NETWORKS = ['172.16.0.0/12', '192.168.0.0/16', '10.0.0.0/8']
+const DEV_RATE = { count: 100_000, period: 60_000 }
+
+function jmapInside(methodCalls) {
+  const body = JSON.stringify({ using: [CORE, MANAGEMENT], methodCalls })
+  const out = execSync(
+    `docker exec -i ${CONTAINER} curl -s -u ${STALWART.admin.user}:${STALWART.admin.pass} -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8080/jmap`,
+    { input: body },
+  )
+  return JSON.parse(out.toString())
+}
+
+export async function ensureDevLimits() {
+  // The container may still be starting.
+  for (let i = 0; ; i++) {
+    try {
+      jmapInside([['x:AllowedIp/get', {}, '0']])
+      break
+    } catch (error) {
+      if (i >= 30) throw error
+      await sleep(1000)
+    }
+  }
+  const allowed = new Set(
+    (result(jmapInside([['x:AllowedIp/get', {}, '0']])).list ?? []).map((a) => a.address),
+  )
+  const blocked = (result(jmapInside([['x:BlockedIp/get', {}, '0']])).list ?? []).map((b) => b.id)
+  const missing = DEV_NETWORKS.filter((n) => !allowed.has(n))
+  const [imap] = result(jmapInside([['x:Imap/get', { ids: ['singleton'] }, '0']])).list ?? []
+  const [http] = result(jmapInside([['x:Http/get', { ids: ['singleton'] }, '0']])).list ?? []
+  const lowLimits =
+    (imap?.rateLimit?.count ?? 0) < DEV_RATE.count ||
+    (http?.rateLimitAuthenticated?.count ?? 0) < DEV_RATE.count
+  if (!missing.length && !blocked.length && !lowLimits) {
+    console.log('✓ Development limits in place')
+    return
+  }
+  const calls = []
+  if (lowLimits) {
+    calls.push(['x:Imap/set', { update: { singleton: { rateLimit: DEV_RATE } } }, '2'])
+    calls.push([
+      'x:Http/set',
+      {
+        update: {
+          singleton: {
+            rateLimitAuthenticated: DEV_RATE,
+            rateLimitAnonymous: { count: 10_000, period: 60_000 },
+          },
+        },
+      },
+      '3',
+    ])
+  }
+  if (missing.length)
+    calls.push([
+      'x:AllowedIp/set',
+      { create: Object.fromEntries(missing.map((address, i) => [`n${i}`, { address }])) },
+      '0',
+    ])
+  if (blocked.length) calls.push(['x:BlockedIp/set', { destroy: blocked }, '1'])
+  jmapInside(calls)
+  console.log('✓ Development limits set (no bans, high rate limits); restarting')
+  execSync(`docker restart ${CONTAINER}`, { stdio: 'ignore' })
+  await sleep(2000)
+  await waitHealthy('after setting limits')
 }
 
 async function createUsers() {
@@ -312,6 +404,7 @@ async function seedMail() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
+    await ensureDevLimits()
     await waitHealthy('startup')
     await completeBootstrap()
     await ensureStarttlsListeners()
@@ -321,7 +414,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(
       `  IMAP ${STALWART.host}:${STALWART.ports.imap} (TLS), :${STALWART.ports.imapStarttls} (STARTTLS)  SMTP :${STALWART.ports.smtp} (TLS), :${STALWART.ports.submission} (STARTTLS)  POP3 :${STALWART.ports.pop3}  (self-signed)`,
     )
-    console.log(`  JMAP ${STALWART.base}/.well-known/jmap`)
+    console.log(
+      `  JMAP https://${STALWART.host}:${STALWART.ports.https}/.well-known/jmap (self-signed)`,
+    )
     for (const u of STALWART.users) console.log(`  ${u.name}@${STALWART.domain} / ${u.pass}`)
   } catch (error) {
     console.error('✗', error.message)

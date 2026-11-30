@@ -3,7 +3,8 @@
  *
  * `files` includes the shared mail modules under app/mail, because the main
  * process imports the error codes, the flag helpers and the preview builder
- * from there rather than keeping second copies.
+ * from there rather than keeping second copies, and runs the JMAP transport,
+ * which is shared with the phone apps.
  *
  * @type {import('electron-builder').Configuration}
  */
@@ -22,6 +23,7 @@ export default {
     'app/mail/mime/envelope.js',
     'app/mail/setup/discover.js',
     'app/mail/setup/providers.js',
+    'app/mail/transports/jmap.js',
     'package.json',
   ],
   protocols: [{ name: 'Email', schemes: ['mailto'] }],

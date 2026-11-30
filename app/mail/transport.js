@@ -48,6 +48,8 @@
  * @property {boolean} [serverFlags] The server stores read/flagged state
  *   (default true). False for POP3: flags then live only in the local cache,
  *   sync never overwrites them, and unread counts are counted locally.
+ * @property {boolean} [sendStoresCopy] `send()` files the sent copy itself
+ *   (JMAP submission), so the outbox does not append one to Sent.
  */
 
 /**
@@ -55,6 +57,8 @@
  * @property {string} path
  * @property {string} name        Last path segment, decoded for display.
  * @property {string} delimiter   Hierarchy delimiter ('' when flat).
+ * @property {string | null} [parentPath] The parent folder, when the protocol
+ *   says so directly (JMAP `parentId`); otherwise derived from the delimiter.
  * @property {string[]} specialUse e.g. `['\\Sent']` (RFC 6154).
  * @property {boolean} selectable False for \Noselect parents.
  */
@@ -161,7 +165,8 @@
  * @property {(path: string, query: EnvelopeQuery) => Promise<Envelope[]>} fetchEnvelopes
  *   Newest first is NOT guaranteed; callers sort.
  * @property {(path: string, query: { uids?: Array<string|number>, changedSince?: string }) => Promise<FlagState[]>} fetchFlags
- *   With `uids`, messages missing from the result no longer exist.
+ *   With `uids`, messages missing from the result no longer exist. With
+ *   neither, every message in the folder, oldest first.
  * @property {(path: string, uid: string | number) => Promise<Uint8Array>} fetchRaw
  * @property {(path: string, uids: Array<string|number>, change: { add?: string[], remove?: string[] }) => Promise<void>} setFlags
  *   Flag names are IMAP-style: `\\Seen`, `\\Flagged`, `\\Answered`, `\\Draft`,

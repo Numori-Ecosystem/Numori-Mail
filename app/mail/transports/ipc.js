@@ -41,6 +41,8 @@ function configOf(account) {
       security: s.security,
       username: s.username,
       trustedCertificate: s.trustedCertificate || undefined,
+      // JMAP
+      ...(s.sessionUrl ? { sessionUrl: s.sessionUrl } : {}),
     }
   return {
     protocol: account.protocol,

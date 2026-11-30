@@ -209,6 +209,14 @@ describe('discover', () => {
       username: 'ana@example.org',
     })
     expect(result.jmap).toBe('https://jmap.example.org/.well-known/jmap')
+    expect(result.jmapVia).toBe('srv')
+  })
+
+  it('notes a JMAP endpoint that merely answers at /.well-known/jmap', async () => {
+    const net = fakeNet({ jmap: ['https://example.org/.well-known/jmap'] })
+    const result = await discover('ana@example.org', net)
+    expect(result.jmap).toBe('https://example.org/.well-known/jmap')
+    expect(result.jmapVia).toBe('wellKnown')
   })
 
   it('recognises a custom domain hosted by a known provider', async () => {

@@ -152,9 +152,9 @@ export function createSyncEngine({
         .map((f) => f.path)
     }
 
-    async function fullSync() {
+    async function fullSync({ listFolders = true } = {}) {
       report('syncing', null)
-      await sync.syncFolders()
+      if (listFolders) await sync.syncFolders()
       await syncFolders(await orderedPaths())
       lastSyncedAt = Date.now()
       report('ready', null)
@@ -224,11 +224,15 @@ export function createSyncEngine({
         })
         await transport.connect()
         sync = createAccountSync({ db, account, transport })
-        await fullSync()
-        backoff = BACKOFF_MIN
+        // Listen before the first sync, so mail that arrives while it runs is
+        // not missed until the next refresh. Push events queue behind it.
+        report('syncing', null)
+        await sync.syncFolders()
         const inbox = await inboxPath()
         if (inbox) await idleOn(inbox)
         if (watchedPath && watchedPath !== inbox) await idleOn(watchedPath).catch(() => {})
+        await fullSync({ listFolders: false })
+        backoff = BACKOFF_MIN
         scheduleRefresh()
       }).catch(fail)
     }

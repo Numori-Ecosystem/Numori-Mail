@@ -228,6 +228,30 @@ Notable changes to Numori Mail. The format follows
 - SMTP sending is shared by the IMAP and POP3 transports (`electron/mail/smtp.js`).
 - The development Stalwart has two more contract-test users, so the IMAP and
   POP3 contracts can run at the same time.
+- **JMAP accounts** (desktop), RFC 8620/8621. One `https://` address replaces
+  the IMAP and SMTP servers: mailboxes become folders (with their real
+  hierarchy), keywords become flags, new mail and changes arrive by push
+  (the session's event source), and sending goes through EmailSubmission, with
+  the server filing the sent copy. The wizard chooses JMAP when the domain
+  announces it in DNS and offers it when it only answers at
+  `/.well-known/jmap`; manual settings have a JMAP option. A self-signed
+  certificate can be trusted as for IMAP.
+- The JMAP transport (`app/mail/transports/jmap.js`) is plain JavaScript,
+  shared with the phone apps to come. It is given an HTTPS client: on the
+  desktop, `electron/mail/http.js` in the main process, with the same
+  certificate rules as IMAP and SMTP. A self-hosted server that hands out
+  URLs with a name that does not resolve on the LAN is reached at the address
+  the account was given; the certificate must still match that name or be the
+  pinned one.
+- JMAP contract tests against Stalwart, on users of their own.
+- An account now listens for push before its first sync after connecting, so
+  mail that arrives during that sync no longer waits for the next refresh.
+- Servers without ordered UIDs (POP3, JMAP) are listed once per sync instead
+  of twice; folders whose path is an id (JMAP) get their role guessed from
+  their name.
+- `npm run dev:mail:setup` stops the development Stalwart banning the host
+  after the contract tests' deliberate wrong passwords, lifts an earlier ban,
+  and raises its rate limits, which repeated test runs used to hit.
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail
