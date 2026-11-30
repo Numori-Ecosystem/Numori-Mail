@@ -10,6 +10,17 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform, // 'darwin' | 'win32' | 'linux'
   isElectron: true,
+  app: {
+    /** mailto: links that arrived before the page was ready; marks it ready for more. */
+    takeMailto: () => ipcRenderer.invoke('app:takeMailto'),
+    onMailto: (callback) => {
+      const listener = (_event, url) => callback(url)
+      ipcRenderer.on('app:mailto', listener)
+      return () => ipcRenderer.removeListener('app:mailto', listener)
+    },
+    isDefaultMailApp: () => ipcRenderer.invoke('app:isDefaultMailApp'),
+    setDefaultMailApp: (on) => ipcRenderer.invoke('app:setDefaultMailApp', on === true),
+  },
   mail: {
     open: (config) => ipcRenderer.invoke('mail:open', config),
     call: (sessionId, method, args) => ipcRenderer.invoke('mail:call', sessionId, method, args),

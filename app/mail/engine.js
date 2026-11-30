@@ -284,6 +284,15 @@ export function createSyncEngine({
         if (!sync) return Promise.reject(toMailError({ code: E.OFFLINE, message: 'Not connected' }))
         return enqueue(() => sync.fetchBody(messageId))
       },
+      /** Search folders on the server, one after another in the queue. */
+      async searchFolders(paths, search) {
+        if (!sync) throw toMailError({ code: E.OFFLINE, message: 'Not connected' })
+        if (transport && transport.capabilities.search === false) return []
+        const ids = []
+        for (const path of paths)
+          ids.push(...(await enqueue(() => sync.searchFolder(path, search))))
+        return ids
+      },
       /** The live transport, for actions (move, flag, send). Null when disconnected. */
       get transport() {
         return transport
@@ -366,6 +375,37 @@ export function createSyncEngine({
         ),
       )
       return results.reduce((a, b) => a + b, 0)
+    },
+
+    /**
+     * Search folders on their servers; accounts in parallel. An account that
+     * is offline or fails is reported, not fatal: the others still answer.
+     *
+     * @param {object[]} folders Folder rows to search.
+     * @param {{ criteria: object, texts: string[] }} search
+     * @returns {Promise<{ ids: string[], failed: string[] }>} Matches (local
+     *   ids) and the ids of accounts that could not search.
+     */
+    async searchServer(folders, search) {
+      const byAccount = new Map()
+      for (const f of folders) {
+        if (!byAccount.has(f.accountId)) byAccount.set(f.accountId, [])
+        byAccount.get(f.accountId).push(f.path)
+      }
+      const ids = []
+      const failed = []
+      await Promise.all(
+        [...byAccount].map(async ([accountId, paths]) => {
+          const runner = runners.get(accountId)
+          try {
+            if (!runner) throw toMailError({ code: E.OFFLINE, message: 'Account not running' })
+            ids.push(...(await runner.searchFolders(paths, search)))
+          } catch {
+            failed.push(accountId)
+          }
+        }),
+      )
+      return { ids, failed }
     },
 
     /** Keep the open folder live, and sync it now. */

@@ -200,7 +200,8 @@
       "reply": "Reply",
       "replyAll": "Reply all",
       "forward": "Forward",
-      "send": "Send (while writing)"
+      "send": "Send (while writing)",
+      "search": "Search"
     }
   },
   "compose": {
@@ -291,7 +292,8 @@
       "subject": "Subject",
       "to": "To",
       "cc": "Cc"
-    }
+    },
+    "needsAccount": "Add an account to write from first."
   },
   "outbox": {
     "title": "Outbox",
@@ -408,5 +410,137 @@
       "timeout": "{server} took too long to answer.",
       "tls": "A secure connection to {server} couldn’t be made."
     }
+  },
+  "search": {
+    "label": "Search mail",
+    "placeholder": "Search mail",
+    "clear": "Clear search",
+    "title": "Search results",
+    "found": "{count} found on this device | {count} found on this device",
+    "empty": "Nothing found",
+    "emptyHint": "Only mail on this device was searched. Search the servers to look through the rest.",
+    "servers": "Search the servers",
+    "searchingServers": "Searching the servers…",
+    "serversDone": "The servers found {count} | The servers found {count}",
+    "serversPartly": "{count} account couldn’t be searched | {count} accounts couldn’t be searched"
+  },
+  "settings": {
+    "title": "Settings",
+    "open": "Settings",
+    "close": "Close settings",
+    "back": "All settings",
+    "search": "Search settings",
+    "noResults": "No settings match “{query}”",
+    "sections": {
+      "general": {
+        "label": "General",
+        "description": "Theme and desktop"
+      },
+      "accounts": {
+        "label": "Accounts",
+        "description": "Identities and signatures"
+      },
+      "reading": {
+        "label": "Reading",
+        "description": "Read state and privacy"
+      },
+      "writing": {
+        "label": "Writing",
+        "description": "Sending and checks"
+      },
+      "about": {
+        "label": "About",
+        "description": "Version and licence"
+      }
+    },
+    "general": {
+      "description": "How Numori Mail looks and fits into your computer",
+      "appearance": "Appearance",
+      "theme": "Theme",
+      "themeHint": "System follows your device’s light or dark setting",
+      "themes": {
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "desktop": "Desktop",
+      "defaultApp": "Open email links with Numori Mail",
+      "defaultAppHint": "Make Numori Mail the app that opens mailto: links everywhere",
+      "defaultAppDev": "Available in the installed app, not in development builds",
+      "keyboard": "Keyboard",
+      "shortcuts": "Keyboard shortcuts",
+      "shortcutsHint": "Press ? anywhere to see them"
+    },
+    "reading": {
+      "description": "What happens when you open a message",
+      "messages": "Messages",
+      "markRead": "Mark as read when opened",
+      "markReadHint": "Otherwise, press U to mark a message read",
+      "privacy": "Privacy",
+      "remoteAlways": "Load remote content in every message",
+      "remoteAlwaysHint": "Remote images can tell senders when, where and on what device you read their mail",
+      "senders": "Senders whose remote content loads",
+      "noSenders": "None yet. Choose “Always from this sender” above a message to add one.",
+      "remove": "Remove",
+      "forget": "Stop loading remote content from {address}"
+    },
+    "writing": {
+      "description": "Sending, and the checks before it",
+      "sending": "Sending",
+      "undo": "Undo send",
+      "undoHint": "How long a sent message waits, so you can take it back",
+      "delays": {
+        "off": "Off",
+        "seconds": "{count} second | {count} seconds"
+      },
+      "attachment": "Check for forgotten attachments",
+      "attachmentHint": "Ask before sending when the text mentions an attachment and there is none",
+      "signatures": "Signatures belong to each address. Set them in Accounts."
+    },
+    "accounts": {
+      "description": "Your mailboxes, the addresses you send from, and their signatures",
+      "yours": "Accounts on this device",
+      "all": "All accounts",
+      "status": {
+        "connecting": "Connecting",
+        "syncing": "Updating",
+        "ready": "Up to date",
+        "waiting": "Waiting for a connection",
+        "error": "Needs attention",
+        "stopped": "Stopped"
+      },
+      "identities": "Addresses and signatures",
+      "identitiesHint": "Add the aliases this account can send from. Replies go out from the address a message was sent to.",
+      "identityName": "Name",
+      "identityEmail": "Address",
+      "badEmail": "Not a valid address",
+      "signature": "Signature",
+      "signatureHint": "Added below what you write; you can leave it off per message.",
+      "addIdentity": "Add an address",
+      "removeIdentity": "Remove this address",
+      "sending": "Sending",
+      "sentCopy": "Save a copy in Sent",
+      "sentCopyHint": "Turn off for providers that file sent mail themselves, such as Gmail",
+      "servers": "Servers",
+      "pinned": "A certificate you chose to trust",
+      "password": "Password",
+      "passwordHint": "Changed it with your provider? Enter the new one; it is tested before it is saved.",
+      "newPassword": "New password",
+      "testAndSave": "Test and save",
+      "passwordSaved": "Saved. The account reconnects with the new password.",
+      "danger": "Remove",
+      "remove": "Remove account",
+      "removeHint": "Deletes its mail from this device only; nothing changes on the server",
+      "removeTitle": "Remove {name}?",
+      "removeBody": "Its mail, drafts and anything not yet sent are deleted from this device. The mailbox itself, on the server, is not touched; you can add it again at any time.",
+      "keep": "Keep it"
+    },
+    "about": {
+      "description": "Numori Mail",
+      "version": "Version",
+      "licence": "Licence",
+      "privacy": "Numori Mail talks to your mail servers directly from this device. Your mail, your contacts and your searches are stored only here, and nothing passes through Numori."
+    },
+    "sectionsLabel": "Settings sections"
   }
 }

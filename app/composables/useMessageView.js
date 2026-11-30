@@ -21,6 +21,8 @@ import { listedAttachments, parseForReading, sanitizeMail, textBlocks } from '~/
  */
 export const useMessageView = ({ message, body }) => {
   const allowedSenders = usePreference('privacy.remoteContentSenders', [])
+  /** Settings → Reading: load remote content in every message. */
+  const alwaysRemote = usePreference('privacy.remoteContentAlways', false)
   const allowedOnce = ref(new Set())
 
   const parsed = shallowRef(null)
@@ -79,7 +81,9 @@ export const useMessageView = ({ message, body }) => {
   const remoteAllowed = computed(
     () =>
       !!message.value &&
-      (allowedOnce.value.has(message.value.id) || allowedSenders.value.includes(sender.value)),
+      (alwaysRemote.value ||
+        allowedOnce.value.has(message.value.id) ||
+        allowedSenders.value.includes(sender.value)),
   )
 
   const sanitised = computed(() => {

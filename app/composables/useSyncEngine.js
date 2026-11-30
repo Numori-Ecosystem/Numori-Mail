@@ -56,5 +56,7 @@ export const useSyncEngine = (accounts) => {
     fetchBody: (messageId) => engine?.fetchBody(messageId),
     setFlags: (messageIds, change) => engine?.setFlags(messageIds, change),
     loadOlder: (view, count) => engine?.loadOlder(view, count) ?? Promise.resolve(0),
+    searchServer: (folders, search) =>
+      engine?.searchServer(folders, search) ?? Promise.resolve({ ids: [], failed: [] }),
   }
 }

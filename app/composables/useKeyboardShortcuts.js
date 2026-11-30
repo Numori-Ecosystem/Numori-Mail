@@ -16,6 +16,7 @@ export const SHORTCUTS = [
   { keys: ['k', '↑'], command: 'previous', group: 'navigate' },
   { keys: ['Enter'], command: 'open', group: 'navigate' },
   { keys: ['g', 'i'], command: 'goInbox', group: 'navigate', sequence: true },
+  { keys: ['/'], command: 'search', group: 'navigate' },
   { keys: ['x'], command: 'toggleCheck', group: 'select' },
   { keys: ['Shift', '↓'], command: 'extend', group: 'select', chord: true },
   { keys: ['⌘', 'A'], command: 'selectAll', group: 'select', chord: true },
@@ -43,6 +44,7 @@ export const SHORTCUTS = [
  * entries make them work from anywhere else, such as after clicking a button.
  */
 const KEYMAP = {
+  '/': 'search',
   j: 'next',
   k: 'previous',
   x: 'toggleCheck',

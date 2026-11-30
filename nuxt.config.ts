@@ -1,4 +1,8 @@
 import tailwindcss from '@tailwindcss/vite'
+import { readFileSync } from 'node:fs'
+
+/** Version and licence shown in Settings → About, read from package.json. */
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 //
@@ -102,7 +106,10 @@ export default defineNuxtConfig({
         'mdi:account',
         'mdi:account-circle-outline',
         'mdi:account-key-outline',
+        'mdi:account-multiple-outline',
+        'mdi:account-outline',
         'mdi:account-plus-outline',
+        'mdi:account-remove-outline',
         'mdi:alert-circle-outline',
         'mdi:alert-octagon-outline',
         'mdi:alert-outline',
@@ -124,7 +131,10 @@ export default defineNuxtConfig({
         'mdi:chevron-up',
         'mdi:clock-outline',
         'mdi:close',
+        'mdi:cloud-alert-outline',
+        'mdi:cloud-check-outline',
         'mdi:cloud-off-outline',
+        'mdi:cloud-search-outline',
         'mdi:cog-outline',
         'mdi:content-copy',
         'mdi:content-save-outline',
@@ -132,6 +142,8 @@ export default defineNuxtConfig({
         'mdi:delete-outline',
         'mdi:dots-horizontal',
         'mdi:download',
+        'mdi:email-arrow-right-outline',
+        'mdi:email-check-outline',
         'mdi:email-mark-as-unread',
         'mdi:email-open-outline',
         'mdi:email-outline',
@@ -157,11 +169,13 @@ export default defineNuxtConfig({
         'mdi:format-strikethrough',
         'mdi:format-underline',
         'mdi:image-off-outline',
+        'mdi:image-outline',
         'mdi:inbox',
         'mdi:inbox-arrow-down-outline',
         'mdi:inbox-multiple-outline',
         'mdi:inbox-outline',
         'mdi:information-outline',
+        'mdi:keyboard-outline',
         'mdi:link-variant',
         'mdi:loading',
         'mdi:magnify',
@@ -182,9 +196,12 @@ export default defineNuxtConfig({
         'mdi:server-network',
         'mdi:share',
         'mdi:shield-alert-outline',
+        'mdi:shield-key-outline',
         'mdi:star-outline',
         'mdi:sync',
+        'mdi:theme-light-dark',
         'mdi:tray-arrow-up',
+        'mdi:tune-variant',
         'mdi:undo',
         'mdi:weather-night',
         'mdi:weather-sunny',
@@ -225,8 +242,10 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    appVersion: process.env.npm_package_version || '0.0.0',
+    appVersion: pkg.version,
     public: {
+      appVersion: pkg.version,
+      appLicence: pkg.license,
       // Baked at build time — logged on boot so you can confirm which build is
       // actually live.
       buildTime: new Date().toISOString(),

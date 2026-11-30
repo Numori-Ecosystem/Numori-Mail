@@ -150,6 +150,31 @@ Notable changes to Numori Mail. The format follows
   server's result shown beside it.
 - The account gets a name and a colour, and the same address can't be added
   twice.
+- **Search** (press /). Results come from this device as you type: subject,
+  people, preview, and the full text of every downloaded message, ignoring
+  case and accents. Operators: `from:`, `to:`, `subject:`, `has:attachment`,
+  `is:unread`, `is:read`, `is:flagged`, `before:2026-03-01`, `after:`, `in:`
+  (inbox, sent, archive… or a folder name), `"exact phrase"` and `-word`.
+  Trash and Junk are left out unless asked for with `in:`. "Search the
+  servers" asks each account for mail not on this device (each word
+  separately, so all must match) and keeps what it finds. Results behave like
+  any message list: open, flag, archive, move, multi-select. Escape clears
+  the search; choosing a folder ends it.
+- **Settings** (Cmd/Ctrl+, or the gear), laid out as in Numori Notes:
+  - General: theme (system, light, dark); on the desktop, making Numori Mail
+    the app for `mailto:` links (installed app only); keyboard shortcuts.
+  - Accounts: name, colour, sending addresses (aliases) each with its own
+    signature, saving a copy in Sent, the servers and any trusted
+    certificate, changing the password (tested on both servers before it is
+    saved), and removing the account from this device.
+  - Reading: mark as read when opened; load remote content always, and the
+    senders it is allowed for.
+  - Writing: the undo-send window (off, 5–30 seconds) and the forgotten
+    attachment check.
+  - About: version and licence.
+- On the desktop, `mailto:` links from other apps open the composer, whether
+  Numori Mail was running or not.
+- Removing an account now also removes its queued changes and drafts.
 - A test compiles every translated message, so a stray `@` or `{` can no
   longer break the whole interface.
 - The development Stalwart now also listens for STARTTLS (IMAP 10143,

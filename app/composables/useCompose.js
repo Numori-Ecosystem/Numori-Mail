@@ -87,6 +87,10 @@ export function hasContent(draft) {
 export const useCompose = ({ sync, actions, accounts }) => {
   const { t, locale } = useI18n()
   const toast = useToast()
+  /** Settings → Writing: how long a sent message can be recalled (ms; 0 = no undo). */
+  const sendDelay = usePreference('writing.sendDelay', SEND_DELAY)
+  /** Settings → Writing: warn when the text mentions an attachment that isn't there. */
+  const attachmentCheck = usePreference('writing.attachmentCheck', true)
 
   const accountOf = (id) => accounts.value.find((a) => a.id === id) ?? null
   const folderWithRole = (accountId, role) =>
@@ -404,10 +408,12 @@ export const useCompose = ({ sync, actions, accounts }) => {
     const check = checkDraft(
       { ...draft, identity, text },
       {
-        attachmentWords: t('compose.attachmentWords')
-          .split(',')
-          .map((w) => w.trim())
-          .filter(Boolean),
+        attachmentWords: attachmentCheck.value
+          ? t('compose.attachmentWords')
+              .split(',')
+              .map((w) => w.trim())
+              .filter(Boolean)
+          : [],
       },
     )
     const size = draft.attachments.reduce((sum, a) => sum + (a.size ?? 0), 0)
@@ -425,33 +431,43 @@ export const useCompose = ({ sync, actions, accounts }) => {
     // sending fails for good, the draft is still where the user left it.
     await serverChain.catch(() => {})
     const latest = (await db.drafts.get(plain.id))?.serverDraft ?? plain.serverDraft
-    const item = await queueMessage(db, {
-      accountId: account.id,
-      draftId: plain.id,
-      raw,
-      envelope: {
-        from: identity.email,
-        to: [...plain.to, ...plain.cc, ...plain.bcc]
-          .map((a) => a.address)
-          .filter((a, i, all) => all.indexOf(a) === i),
+    const item = await queueMessage(
+      db,
+      {
+        accountId: account.id,
+        draftId: plain.id,
+        raw,
+        envelope: {
+          from: identity.email,
+          to: [...plain.to, ...plain.cc, ...plain.bcc]
+            .map((a) => a.address)
+            .filter((a, i, all) => all.indexOf(a) === i),
+        },
+        messageId,
+        subject: plain.subject,
+        to: plain.to,
+        sentPath: sentFolder?.path ?? null,
+        serverDraft: latest,
+        answering: plain.answering,
       },
-      messageId,
-      subject: plain.subject,
-      to: plain.to,
-      sentPath: sentFolder?.path ?? null,
-      serverDraft: latest,
-      answering: plain.answering,
-    })
+      { delay: sendDelay.value },
+    )
     rememberContacts(db, [...plain.to, ...plain.cc, ...plain.bcc]).catch(() => {})
     correspondents = null
     current.value = null
     minimized.value = false
-    toast.show(t('compose.sending'), {
-      icon: 'mdi:send-clock-outline',
-      duration: SEND_DELAY,
-      action: t('actions.undo'),
-      onAction: () => undoSend(item.id),
-    })
+    // With no delay there is nothing to undo; just say it is on its way.
+    toast.show(
+      t('compose.sending'),
+      sendDelay.value > 0
+        ? {
+            icon: 'mdi:send-clock-outline',
+            duration: sendDelay.value,
+            action: t('actions.undo'),
+            onAction: () => undoSend(item.id),
+          }
+        : { icon: 'mdi:send-clock-outline' },
+    )
     runner?.poke()
     return { sent: true }
   }

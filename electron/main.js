@@ -109,6 +109,53 @@ handle('mail:test', async (_owner, rawConfig) => {
   }
 })
 
+// ── mailto: links from other apps ───────────────────────────────────────
+// The system hands Numori Mail a mailto: URL when it is the default mail app
+// (macOS: 'open-url'; Windows and Linux: a command-line argument, on first
+// launch or to the running instance). Each is passed to the window, or kept
+// until the page has asked for it.
+const pendingMailto = []
+const isMailto = (value) =>
+  typeof value === 'string' && /^mailto:/i.test(value) && value.length < 8192
+
+function deliverMailto(url) {
+  if (!isMailto(url)) return
+  const win = BrowserWindow.getAllWindows()[0]
+  if (win && !win.webContents.isLoading() && mailtoReady.has(win.webContents.id)) {
+    win.webContents.send('app:mailto', url)
+    if (win.isMinimized()) win.restore()
+    win.focus()
+  } else {
+    pendingMailto.push(url)
+  }
+}
+const mailtoReady = new Set()
+
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  deliverMailto(url)
+})
+for (const arg of process.argv.slice(1)) if (isMailto(arg)) pendingMailto.push(arg)
+
+handle('app:takeMailto', (owner) => {
+  mailtoReady.add(owner)
+  return pendingMailto.splice(0)
+})
+handle('app:isDefaultMailApp', () => ({
+  ok: true,
+  value: { isDefault: app.isDefaultProtocolClient('mailto'), canChange: app.isPackaged },
+}))
+handle('app:setDefaultMailApp', (_owner, on) => {
+  // An unpackaged development build would register the bare Electron binary.
+  if (!app.isPackaged)
+    return { ok: false, error: { code: 'UNSUPPORTED', message: 'Only in the installed app' } }
+  const done =
+    on === true
+      ? app.setAsDefaultProtocolClient('mailto')
+      : app.removeAsDefaultProtocolClient('mailto')
+  return { ok: done, value: { isDefault: app.isDefaultProtocolClient('mailto') } }
+})
+
 // ── Window ───────────────────────────────────────────────────────────────
 function createWindow() {
   const win = new BrowserWindow({
@@ -221,7 +268,8 @@ const gotTheLock = app.requestSingleInstanceLock()
 if (!gotTheLock) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    for (const arg of argv.slice(1)) if (isMailto(arg)) deliverMailto(arg)
     const win = BrowserWindow.getAllWindows()[0]
     if (win) {
       if (win.isMinimized()) win.restore()

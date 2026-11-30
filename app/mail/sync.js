@@ -350,7 +350,54 @@ export function createAccountSync({ db, account, transport }) {
     return row
   }
 
-  return { syncFolders, syncFolder, fetchBody, loadOlder, prefetchBodies }
+  /**
+   * Search one folder on the server and cache what it finds.
+   *
+   * Each text is a separate server search and the results are intersected,
+   * so several words must all appear (a server matches one TEXT criterion as
+   * a single string). Matches the cache lacks are fetched as envelopes, newest
+   * first and at most `max`, so they then behave like any other message.
+   *
+   * @param {string} path
+   * @param {{ criteria: object, texts: string[] }} search From search.js `serverCriteria`.
+   * @param {object} [options]
+   * @param {number} [options.max]
+   * @returns {Promise<string[]>} Local ids of the matches, newest first.
+   */
+  async function searchFolder(path, { criteria, texts }, { max = 200 } = {}) {
+    const id = folderKey(account.id, path)
+    const folder = await db.folders.get(id)
+    if (!folder) return []
+    const runs = texts.length ? texts.map((text) => ({ ...criteria, text })) : [criteria]
+    if (!texts.length && Object.keys(criteria).length === 0) return []
+    /** String uid → the uid as the server gave it. */
+    let found = null
+    for (const query of runs) {
+      const uids = await transport.search(path, query)
+      const these = new Map(uids.map((uid) => [String(uid), uid]))
+      found = found ? new Map([...found].filter(([key]) => these.has(key))) : these
+      if (!found.size) return []
+    }
+    const newest = [...found.values()]
+      .sort((a, b) =>
+        typeof a === 'number' && typeof b === 'number' ? b - a : String(b).localeCompare(String(a)),
+      )
+      .slice(0, max)
+    const cached = new Set(
+      (await db.messages.bulkGet(newest.map((uid) => messageKey(id, uid))))
+        .filter(Boolean)
+        .map((m) => String(m.uid)),
+    )
+    const missing = newest.filter((uid) => !cached.has(String(uid)))
+    if (missing.length) {
+      const envelopes = await transport.fetchEnvelopes(path, { uids: missing })
+      if (envelopes.length)
+        await db.messages.bulkPut(envelopes.map((e) => envelopeToRow(folder, e)))
+    }
+    return newest.map((uid) => messageKey(id, uid))
+  }
+
+  return { syncFolders, syncFolder, fetchBody, loadOlder, prefetchBodies, searchFolder }
 }
 
 /**

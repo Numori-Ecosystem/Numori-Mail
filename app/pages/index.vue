@@ -58,10 +58,45 @@
     </template>
 
     <template #header>
+      <div v-if="mailbox.hasAccounts.value" class="min-w-0 flex-1 md:max-w-xl" role="search">
+        <label for="mail-search" class="sr-only">{{ $t('search.label') }}</label>
+        <div class="relative">
+          <UiIcon name="mdi:magnify" class="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+          <input
+            id="mail-search"
+            ref="searchRef"
+            v-model="searchInput"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            enterkeyhint="search"
+            :placeholder="$t('search.placeholder')"
+            :aria-keyshortcuts="'/'"
+            class="h-9 w-full rounded-lg border border-transparent bg-gray-100 pr-9 pl-10 text-sm text-gray-900 placeholder:text-gray-500 focus:border-primary-500 focus:bg-white focus:ring-2 focus:ring-primary-500/30 focus:outline-none dark:bg-gray-800 dark:text-gray-100 dark:focus:bg-gray-900 [&::-webkit-search-cancel-button]:hidden"
+            @keydown.escape.prevent="clearSearch"
+            @keydown.enter.prevent="listRef?.focus()"
+            @keydown.down.prevent="listRef?.focus()"
+          >
+          <button
+            v-if="searchInput"
+            type="button"
+            class="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+            :aria-label="$t('search.clear')"
+            @click="clearSearch"
+          >
+            <UiIcon name="mdi:close" class="size-4" />
+          </button>
+        </div>
+      </div>
       <span class="flex-1" />
       <ClientOnly>
         <UiThemeToggle :is-dark="isDark" @toggle="toggleTheme" />
       </ClientOnly>
+      <UiTooltip :text="`${$t('settings.open')} (${modLabel},)`" position="bottom">
+        <UiButton variant="ghost" color="gray" icon-only :aria-label="$t('settings.open')" aria-keyshortcuts="Meta+Comma Control+Comma" @click="openSettings()">
+          <UiIcon name="mdi:cog-outline" class="size-5" />
+        </UiButton>
+      </UiTooltip>
     </template>
 
     <!-- The panes fill the viewport below the shell's 3.5rem top bar; the
@@ -122,6 +157,9 @@
                 @action="(type) => act(type, [...checked])"
                 @move="(event) => openMoveMenu([...checked], event)"
               />
+            </template>
+            <template v-else-if="mailbox.searching.value" #actions>
+              <MailServerSearch :state="serverSearch.state" :found="serverSearch.found" :failed="serverSearch.failed.length" @search="searchServers" />
             </template>
           </MailMessageList>
         </template>
@@ -192,6 +230,9 @@
               @move="(event) => openMoveMenu([...checked], event)"
             />
           </template>
+          <template v-else-if="mailbox.searching.value" #actions>
+            <MailServerSearch :state="serverSearch.state" :found="serverSearch.found" :failed="serverSearch.failed.length" @search="searchServers" />
+          </template>
         </MailMessageList>
         <UiButton
           v-if="!readerOpen"
@@ -248,6 +289,15 @@
       @dismiss="toast.dismiss"
     />
   </UiAppShell>
+  <SettingsModal
+    :show="settingsOpen"
+    :section="settingsSection"
+    :accounts="mailbox.accounts.value"
+    :statuses="sync.statuses.value"
+    @add-account="setupOpen = true"
+    @show-shortcuts="helpOpen = true"
+    @close="settingsOpen = false"
+  />
   <MailAccountSetup :show="setupOpen" @added="onAccountAdded" @close="setupOpen = false" />
   </div>
 </template>
@@ -275,6 +325,7 @@ import {
 } from '~/mail/transports/samples.js'
 import { addDevStalwartAccount } from '~/mail/transports/devStalwart.js'
 import { ownAddresses, replyRecipients } from '~/mail/compose.js'
+import { foldersFor, serverCriteria } from '~/mail/search.js'
 
 const { t } = useI18n()
 const colorMode = useColorMode()
@@ -343,6 +394,10 @@ const checkedMessages = computed(() => messagesFor([...checked.value]))
 
 // ── List ──
 const listSubtitle = computed(() => {
+  if (mailbox.searching.value) {
+    const count = mailbox.messages.value.length
+    return count ? t('search.found', { count }, count) : ''
+  }
   const view = mailbox.view.value
   if (view.type === 'folder') {
     const folder = mailbox.foldersById.value.get(view.folderId)
@@ -365,6 +420,7 @@ const showRecipients = computed(() => {
 })
 
 const emptyTitle = computed(() => {
+  if (mailbox.searching.value) return t('search.empty')
   const view = mailbox.view.value
   if (view.type === 'smart') return t(`list.empty.${view.id}`)
   return t('list.empty.folder')
@@ -378,7 +434,9 @@ const listProps = computed(() => ({
     : listSubtitle.value,
   selectedId: mailbox.selectedId.value,
   accountsById: mailbox.accountsById.value,
-  showAccount: mailbox.view.value.type === 'smart' && mailbox.multipleAccounts.value,
+  showAccount:
+    (mailbox.searching.value || mailbox.view.value.type === 'smart') && mailbox.multipleAccounts.value,
+  emptyDescription: mailbox.searching.value && serverSearch.state !== 'done' ? t('search.emptyHint') : '',
   showRecipients: showRecipients.value,
   loading: mailbox.messagesLoading.value,
   emptyTitle: emptyTitle.value,
@@ -569,6 +627,82 @@ function onDropMessages({ ids, folderId, label }) {
   perform('move', ids, { destination: folderId, destinationName: label })
 }
 
+// ── Search ──
+// The field updates the query a moment after typing stops, so each keystroke
+// does not rescan the cache.
+const searchRef = ref(null)
+const searchInput = ref('')
+watchDebounced(
+  searchInput,
+  (text) => {
+    mailbox.searchText.value = text
+  },
+  { debounce: 200 },
+)
+// Choosing a folder ends the search (useMailbox clears its query).
+watch(mailbox.searchText, (text) => {
+  if (text !== searchInput.value && text === '') searchInput.value = ''
+})
+
+function clearSearch() {
+  searchInput.value = ''
+  mailbox.searchText.value = ''
+  listRef.value?.focus()
+}
+
+const serverSearch = reactive({ state: 'idle', found: 0, failed: [] })
+watch(mailbox.searchText, () => Object.assign(serverSearch, { state: 'idle', found: 0, failed: [] }))
+
+/** Ask the servers too, for mail this device does not have. */
+async function searchServers() {
+  const text = mailbox.searchText.value
+  const q = mailbox.searchQuery.value
+  serverSearch.state = 'running'
+  const folders = foldersFor(q, mailbox.folders.value)
+  const { ids, failed } = await sync.searchServer(folders, serverCriteria(q, text))
+  if (mailbox.searchText.value !== text) return
+  mailbox.addServerMatches(ids)
+  Object.assign(serverSearch, { state: 'done', found: ids.length, failed })
+}
+
+// ── Settings ──
+const settingsOpen = ref(false)
+const settingsSection = ref(null)
+function openSettings(section = null) {
+  settingsSection.value = section
+  settingsOpen.value = true
+}
+// Cmd/Ctrl+, opens settings, as on every desktop app.
+useEventListener(
+  () => (import.meta.client ? window : null),
+  'keydown',
+  (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+      event.preventDefault()
+      openSettings()
+    }
+  },
+)
+
+// ── mailto: links from other apps (desktop) ──
+// Links that arrived while the app was starting are collected first; later
+// ones come as events. Without an account there is nothing to write from.
+onMounted(async () => {
+  const bridge = window.electronAPI?.app
+  if (!bridge) return
+  const openLink = (url) => {
+    if (!mailbox.hasAccounts.value) {
+      toast.show(t('compose.needsAccount'), { icon: 'mdi:account-plus-outline' })
+      return
+    }
+    compose.openMailto(url, composeAccountId())
+  }
+  bridge.onMailto(openLink)
+  // Accounts load from the database a moment after the page; wait for them.
+  await until(() => mailbox.accounts.value.length > 0).toBe(true, { timeout: 3000 })
+  for (const url of (await bridge.takeMailto()) ?? []) openLink(url)
+})
+
 // ── Accounts ──
 const setupOpen = ref(false)
 
@@ -664,6 +798,10 @@ const { modLabel } = useKeyboardShortcuts(
         return
       case 'move':
         return openMoveMenu(targetIds())
+      case 'search':
+        searchRef.value?.focus()
+        searchRef.value?.select()
+        return
       case 'compose':
         return startCompose()
       case 'reply':
@@ -681,7 +819,8 @@ const { modLabel } = useKeyboardShortcuts(
       !pendingDestroy.value &&
       !helpOpen.value &&
       !outboxOpen.value &&
-      !setupOpen.value,
+      !setupOpen.value &&
+      !settingsOpen.value,
   },
 )
 

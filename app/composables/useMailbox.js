@@ -7,9 +7,11 @@
  * up here without being told. Called once, by pages/index.vue, which passes
  * the pieces down as props (the same arrangement as Numori Notes).
  */
+import Dexie from 'dexie'
 import db from '~/db.js'
 import { buildFolderTree } from '~/utils/folders.js'
 import { parseViewKey, queryView, smartCounts, viewKey } from '~/utils/mailbox.js'
+import { isEmptyQuery, parseQuery, searchLocal } from '~/mail/search.js'
 
 /** Rows loaded per page of the message list. */
 const PAGE_SIZE = 200
@@ -73,7 +75,20 @@ export const useMailbox = ({ markRead = async () => {}, fetchOlder = async () =>
   })
   const currentViewKey = computed(() => viewKey(view.value))
 
+  // ── Search ──
+  // While there is a query, the list shows its results instead of the view,
+  // so selection, the reader and every action work on them unchanged.
+  const searchText = ref('')
+  /** Ids the servers matched for the current query. */
+  const serverMatches = ref([])
+  const searchQuery = computed(() => parseQuery(searchText.value))
+  const searching = computed(() => !isEmptyQuery(searchQuery.value))
+  watch(searchText, () => {
+    serverMatches.value = []
+  })
+
   const viewTitle = computed(() => {
+    if (searching.value) return t('search.title')
     const v = view.value
     if (v.type === 'smart') {
       if (v.id === 'inbox' && !multipleAccounts.value) return t('folders.inbox')
@@ -102,10 +117,50 @@ export const useMailbox = ({ markRead = async () => {}, fetchOlder = async () =>
   const limit = ref(PAGE_SIZE)
   // Messages opened in this view, kept in the unread view once read.
   const kept = ref([])
-  const { value: messages, loading: messagesLoading } = useLiveQuery(
+  const { value: viewMessages, loading: viewLoading } = useLiveQuery(
     () => queryView(db, view.value, { limit: limit.value, keep: kept.value }),
     [],
     () => [currentViewKey.value, limit.value, kept.value],
+  )
+
+  // Search results are not a live query. A search reads every cached message
+  // (and bodies), so while the sync engine is writing — which during the first
+  // sync or a prefetch is all the time — Dexie would restart it on every write
+  // and it would never deliver. Instead it runs when the query changes, and
+  // again at most every 400 ms while the database changes, so a flag or a
+  // move still shows in the results.
+  const searchResults = shallowRef([])
+  const searchLoading = ref(false)
+  let searchRun = 0
+  async function runSearch() {
+    const mine = ++searchRun
+    searchLoading.value = true
+    try {
+      const rows = await searchLocal(db, searchQuery.value, { include: serverMatches.value })
+      if (mine === searchRun) searchResults.value = rows
+    } catch (error) {
+      console.error('[mailbox] search', error)
+    } finally {
+      if (mine === searchRun) searchLoading.value = false
+    }
+  }
+  watch([searchText, serverMatches], () => {
+    if (searching.value) runSearch()
+    else {
+      searchRun++
+      searchResults.value = []
+    }
+  })
+  const refreshSearch = useThrottleFn(() => searching.value && runSearch(), 400, true)
+  if (import.meta.client) {
+    Dexie.on('storagemutated', refreshSearch)
+    if (getCurrentScope())
+      onScopeDispose(() => Dexie.on('storagemutated').unsubscribe(refreshSearch))
+  }
+
+  const messages = computed(() => (searching.value ? searchResults.value : viewMessages.value))
+  const messagesLoading = computed(() =>
+    searching.value ? searchLoading.value && !searchResults.value.length : viewLoading.value,
   )
 
   /**
@@ -130,7 +185,9 @@ export const useMailbox = ({ markRead = async () => {}, fetchOlder = async () =>
   )
 
   /** Whether another page may exist, locally or on the server. */
-  const canLoadMore = computed(() => messages.value.length >= limit.value || serverHasMore.value)
+  const canLoadMore = computed(
+    () => !searching.value && (messages.value.length >= limit.value || serverHasMore.value),
+  )
   const loadingOlder = ref(false)
 
   /**
@@ -138,6 +195,7 @@ export const useMailbox = ({ markRead = async () => {}, fetchOlder = async () =>
    * from the server first.
    */
   const loadMore = async () => {
+    if (searching.value) return
     if (messages.value.length >= limit.value) {
       limit.value += PAGE_SIZE
       return
@@ -154,11 +212,17 @@ export const useMailbox = ({ markRead = async () => {}, fetchOlder = async () =>
 
   // ── Selection ──
   const selectedId = ref(null)
+  /** Settings → Reading: opening a message marks it read. */
+  const markReadOnOpen = usePreference('reading.markReadOnOpen', true)
 
   watch(currentViewKey, () => {
     limit.value = PAGE_SIZE
     selectedId.value = null
     kept.value = []
+    searchText.value = ''
+  })
+  watch(searching, () => {
+    selectedId.value = null
   })
 
   const selectedMessage = computed(
@@ -180,13 +244,14 @@ export const useMailbox = ({ markRead = async () => {}, fetchOlder = async () =>
   const select = async (id) => {
     selectedId.value = id
     const message = messages.value.find((m) => m.id === id)
-    if (!message?.unread) return
+    if (!message?.unread || !markReadOnOpen.value) return
     if (view.value.type === 'smart' && view.value.id === 'unread') kept.value = [...kept.value, id]
     await markRead([id]).catch((err) => console.warn('[mailbox] mark read', err))
   }
 
   const selectView = (next) => {
     view.value = next
+    searchText.value = ''
   }
 
   return {
@@ -205,6 +270,13 @@ export const useMailbox = ({ markRead = async () => {}, fetchOlder = async () =>
     viewTitle,
     viewAccount,
     selectView,
+    // search
+    searchText,
+    searchQuery,
+    searching,
+    addServerMatches: (ids) => {
+      serverMatches.value = [...new Set([...serverMatches.value, ...ids])]
+    },
     // list
     messages,
     messagesLoading,
