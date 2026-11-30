@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     unidle: (sessionId, idleId) => ipcRenderer.invoke('mail:unidle', sessionId, idleId),
     close: (sessionId) => ipcRenderer.invoke('mail:close', sessionId),
     probeCertificate: (server) => ipcRenderer.invoke('mail:probeCertificate', server),
+    discover: (email) => ipcRenderer.invoke('mail:discover', email),
+    test: (config) => ipcRenderer.invoke('mail:test', config),
     onEvent: (callback) => {
       const listener = (_event, payload) => callback(payload)
       ipcRenderer.on('mail:event', listener)

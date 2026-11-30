@@ -339,6 +339,20 @@ export function createImapTransport(config) {
       return () => closeHandlers.delete(callback)
     },
 
+    /**
+     * Check the outgoing server accepts the credentials, without sending
+     * anything. Used by account setup; not part of the transport contract
+     * and not reachable from the renderer's session API.
+     */
+    async verifyOutgoing() {
+      if (!outgoing) throw new MailError(E.UNSUPPORTED, 'No outgoing server')
+      try {
+        await getSmtp().verify()
+      } catch (error) {
+        throw toMailError(error, 'smtp')
+      }
+    },
+
     async listFolders() {
       const c = live()
       try {

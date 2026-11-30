@@ -83,7 +83,8 @@
   "empty": {
     "noAccounts": {
       "title": "No accounts yet",
-      "description": "Add the mailbox you already have. Numori Mail talks to it directly from this device."
+      "description": "Add the mailbox you already have. Numori Mail talks to it directly from this device.",
+      "add": "Add an account"
     }
   },
   "dev": {
@@ -305,6 +306,107 @@
       "sending": "Sending",
       "filing": "Sent; saving a copy in Sent",
       "failed": "Not sent. {reason}"
+    }
+  },
+  "colors": {
+    "sky": "Sky blue",
+    "violet": "Violet",
+    "amber": "Amber",
+    "teal": "Teal",
+    "rose": "Rose",
+    "success": "Green",
+    "orange": "Orange",
+    "gray": "Grey"
+  },
+  "setup": {
+    "title": "Add an account",
+    "doneTitle": "Account ready",
+    "add": "Add account",
+    "open": "Add account",
+    "close": "Close",
+    "unavailable": "Adding accounts works in the Numori Mail desktop app. The phone apps follow soon.",
+    "intro": "Numori Mail works with any email address that offers IMAP and SMTP, which is almost all of them.",
+    "yourName": "Your name",
+    "yourNameHint": "Shown to the people you write to.",
+    "email": "Email address",
+    "privacy": "Settings are looked up from your provider directly, never through Numori.",
+    "continue": "Continue",
+    "lookingUp": "Looking up the settings for {domain}…",
+    "signingIn": "Signing in…",
+    "found": {
+      "provider": "Settings for {provider}",
+      "autoconfig": "Settings published by {domain}",
+      "srv": "Settings found in {domain}’s DNS records",
+      "guess": "Servers found at {domain}; check them if signing in fails"
+    },
+    "edit": "Edit settings",
+    "password": "Password",
+    "appPasswordLabel": "App password",
+    "bridgePasswordLabel": "Bridge password",
+    "appPassword": {
+      "title": "{provider} needs an app password",
+      "step1": "Open your {provider} security settings and turn on two-step verification if it is off.",
+      "step2": "Create an app password and name it “Numori Mail”.",
+      "step3": "Paste it below. It replaces your normal password for this app only, and you can revoke it at any time.",
+      "open": "Open {provider} settings"
+    },
+    "googleSignIn": "Signing in with Google instead of an app password is coming, first on paid plans. We aim to make it free as well.",
+    "oauth": {
+      "microsoft": "{provider} only allows Microsoft sign-in, which Numori Mail will support soon. Password sign-in was switched off by Microsoft.",
+      "google": "{provider} needs Google sign-in for this account."
+    },
+    "unsupported": "{provider} doesn’t let other apps read its mail, so it can’t be added.",
+    "bridge": "{provider} works through {provider} Bridge, an app that runs on this computer. Start Bridge, sign in there, and use the password Bridge shows (not your {provider} password).",
+    "enableImap": "Turn on IMAP access in your {provider} settings first, or signing in will fail.",
+    "signIn": "Sign in",
+    "back": "Back",
+    "manualIntro": "Check the servers and sign in again.",
+    "notFound": "No settings were found for {domain}. Your provider’s help pages list them, usually under “IMAP” or “other email apps”.",
+    "incoming": "Incoming mail (IMAP)",
+    "outgoing": "Outgoing mail (SMTP)",
+    "server": "Server",
+    "port": "Port",
+    "security": "Encryption",
+    "tls": "SSL/TLS",
+    "starttls": "STARTTLS",
+    "username": "Username",
+    "serverOk": "Signed in",
+    "encryptedOnly": "Connections are always encrypted, and certificates always checked.",
+    "certificate": {
+      "title": "Check the server’s certificate",
+      "intro": "The server’s identity couldn’t be confirmed, so nothing was sent to it, not even your password.",
+      "problem": {
+        "selfSigned": "The certificate is self-signed: no recognised authority vouches for it.",
+        "expired": "The certificate has expired.",
+        "notYetValid": "The certificate isn’t valid yet. Check this device’s clock.",
+        "wrongName": "The certificate is for a different server name.",
+        "unknownIssuer": "The certificate comes from an authority this device doesn’t recognise.",
+        "other": "The certificate couldn’t be verified."
+      },
+      "servers": "Server",
+      "issuedTo": "Issued to",
+      "issuedBy": "Issued by",
+      "validUntil": "Valid until",
+      "fingerprint": "SHA-256",
+      "advice": "Trust it only if you run this server yourself, or its owner has given you this fingerprint. Numori Mail will then accept this exact certificate for this account, and refuse any other, even one that looks valid.",
+      "trust": "Trust this certificate"
+    },
+    "connected": "Signed in to {email}.",
+    "accountName": "Account name",
+    "accountNameHint": "Only you see this, in the sidebar.",
+    "colour": "Colour",
+    "added": "{name} added. Your mail is on its way.",
+    "errors": {
+      "invalidEmail": "Enter a full email address, such as name{'@'}example.com.",
+      "alreadyAdded": "This address has already been added.",
+      "noPassword": "Enter the password.",
+      "incomplete": "Fill in both servers.",
+      "auth": "The username or password wasn’t accepted.",
+      "authAppPassword": "{provider} didn’t accept it. Make sure it is an app password, not your normal password.",
+      "serverAuth": "The server didn’t accept the username or password.",
+      "unreachable": "Nothing answered at {server}.",
+      "timeout": "{server} took too long to answer.",
+      "tls": "A secure connection to {server} couldn’t be made."
     }
   }
 }

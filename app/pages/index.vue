@@ -1,4 +1,5 @@
 <template>
+  <div class="contents">
   <UiAppShell
     :key="mailbox.hasAccounts.value ? 'with-sidebar' : 'no-sidebar'"
     v-model:open="sidebarOpen"
@@ -22,8 +23,13 @@
         @compose="startCompose"
         @open-outbox="outboxOpen = true"
       >
-        <template v-if="isDev" #footer>
+        <template #footer>
           <div class="space-y-1">
+            <UiButton variant="ghost" color="gray" size="sm" block @click="setupOpen = true">
+              <UiIcon name="mdi:account-plus-outline" class="size-4" />
+              {{ $t('setup.open') }}
+            </UiButton>
+            <template v-if="isDev">
             <UiButton
               v-if="isDesktop && !hasStalwart"
               variant="ghost"
@@ -44,6 +50,7 @@
               <UiIcon name="mdi:broom" class="size-4" />
               {{ $t('dev.removeSamples') }}
             </UiButton>
+            </template>
             </template>
           </div>
         </template>
@@ -75,6 +82,10 @@
         :title="$t('empty.noAccounts.title')"
         :description="$t('empty.noAccounts.description')"
       >
+        <UiButton @click="setupOpen = true">
+          <UiIcon name="mdi:account-plus-outline" class="size-4" />
+          {{ $t('empty.noAccounts.add') }}
+        </UiButton>
         <UiButton v-if="isDev" variant="outline" color="gray" @click="loadSamples">
           <UiIcon name="mdi:flask-outline" class="size-4" />
           {{ $t('dev.loadSamples') }}
@@ -237,6 +248,8 @@
       @dismiss="toast.dismiss"
     />
   </UiAppShell>
+  <MailAccountSetup :show="setupOpen" @added="onAccountAdded" @close="setupOpen = false" />
+  </div>
 </template>
 
 <script setup>
@@ -249,6 +262,10 @@
  * The shell is keyed on whether a sidebar exists: UiAppShell decides once,
  * from its slots, whether to lay out a sidebar, so adding the first account
  * has to re-create it.
+ *
+ * The account setup dialog sits outside the shell (in a `display: contents`
+ * wrapper), so re-creating the shell when the first account is added does
+ * not tear the dialog down mid-step.
  */
 import db from '~/db.js'
 import {
@@ -552,6 +569,14 @@ function onDropMessages({ ids, folderId, label }) {
   perform('move', ids, { destination: folderId, destinationName: label })
 }
 
+// ── Accounts ──
+const setupOpen = ref(false)
+
+function onAccountAdded(account) {
+  setupOpen.value = false
+  toast.show(t('setup.added', { name: account.name }), { type: 'success', icon: 'mdi:check-circle-outline' })
+}
+
 // ── Writing ──
 const outboxOpen = ref(false)
 
@@ -651,7 +676,12 @@ const { modLabel } = useKeyboardShortcuts(
   },
   {
     enabled: () =>
-      mailbox.hasAccounts.value && !menu.show && !pendingDestroy.value && !helpOpen.value && !outboxOpen.value,
+      mailbox.hasAccounts.value &&
+      !menu.show &&
+      !pendingDestroy.value &&
+      !helpOpen.value &&
+      !outboxOpen.value &&
+      !setupOpen.value,
   },
 )
 

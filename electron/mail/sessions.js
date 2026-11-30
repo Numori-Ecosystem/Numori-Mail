@@ -99,7 +99,7 @@ function validServer(s) {
 }
 
 /** Only the fields a transport needs survive into the main process. */
-function sanitiseConfig(config) {
+export function sanitiseConfig(config) {
   if (!config || typeof config !== 'object') return null
   const { protocol, incoming, outgoing, auth } = config
   if (typeof protocol !== 'string' || !validServer(incoming)) return null

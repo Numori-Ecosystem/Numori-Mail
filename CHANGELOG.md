@@ -126,6 +126,34 @@ Notable changes to Numori Mail. The format follows
   large message.
 - `mailto:` links in messages open the composer with their recipients,
   subject and text (never headers such as From).
+- **Adding an account** (desktop). Enter your name and address; the servers
+  are found, the password is tested on both, and nothing is saved until both
+  accept it. Settings are found, in order: a built-in list of about twenty
+  providers (no network at all), the domain's own autoconfig over HTTPS, DNS
+  SRV records, MX records pointing at a known provider (custom domains on
+  Google Workspace, Fastmail, iCloud…), and finally guesses that are kept only
+  if something answers. Thunderbird's online lookup is not used, so no third
+  party learns which domain is being set up.
+- Providers that need an **app password** (Gmail, iCloud, Yahoo, AOL,
+  Fastmail, Yandex, Mail.ru) say so, with the steps and a link to the right
+  settings page. Proton Mail is set up through Proton Mail Bridge. Outlook.com
+  and Microsoft 365 explain that they need Microsoft sign-in (coming), and
+  Tuta that it offers no access to other apps. Gmail notes that Google
+  sign-in is coming, first on paid plans, with the aim of making it free too.
+- **Self-signed certificates.** When a server's certificate can't be
+  verified, nothing is sent to it. The certificate is shown (who it is for,
+  who issued it, expiry, SHA-256 fingerprint, what is wrong with it) and can
+  be trusted for that account alone; it then becomes the only certificate the
+  account accepts. Works over implicit TLS and STARTTLS, for IMAP and SMTP.
+- Manual settings when nothing is found, or to correct what was: server,
+  port, SSL/TLS or STARTTLS (never unencrypted), username, with each
+  server's result shown beside it.
+- The account gets a name and a colour, and the same address can't be added
+  twice.
+- A test compiles every translated message, so a stray `@` or `{` can no
+  longer break the whole interface.
+- The development Stalwart now also listens for STARTTLS (IMAP 10143,
+  submission 10587).
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail

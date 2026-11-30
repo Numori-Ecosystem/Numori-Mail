@@ -32,7 +32,14 @@ import { buildMessage } from '../app/mail/mime/build.js'
 export const STALWART = {
   base: process.env.STALWART_BASE ?? 'http://127.0.0.1:18080',
   host: '127.0.0.1',
-  ports: { imap: 10993, smtp: 10465, pop3: 10995, smtpRelay: 10025 },
+  ports: {
+    imap: 10993,
+    imapStarttls: 10143,
+    smtp: 10465,
+    submission: 10587,
+    pop3: 10995,
+    smtpRelay: 10025,
+  },
   domain: 'example.org',
   admin: { user: 'admin', pass: 'numori-dev-admin' },
   users: [
@@ -128,6 +135,34 @@ async function completeBootstrap() {
   execSync(`docker restart ${CONTAINER}`, { stdio: 'ignore' })
   await sleep(2000)
   await waitHealthy('after restart')
+}
+
+/**
+ * Stalwart 1.2 starts with implicit-TLS listeners only (465, 993). Account
+ * setup must also handle servers that upgrade with STARTTLS, so the dev
+ * server offers both: submission on 587 and IMAP on 143.
+ */
+export async function ensureStarttlsListeners() {
+  const list = result(await jmap([['x:NetworkListener/get', {}, '0']])).list ?? []
+  const names = new Set(list.map((l) => l.name))
+  const wanted = [
+    { name: 'submission', bind: { '[::]:587': true }, protocol: 'smtp' },
+    { name: 'imap', bind: { '[::]:143': true }, protocol: 'imap' },
+  ].filter((l) => !names.has(l.name))
+  if (!wanted.length) {
+    console.log('✓ STARTTLS listeners present')
+    return
+  }
+  const create = Object.fromEntries(
+    wanted.map((l) => [l.name, { ...l, useTls: true, implicitTls: false }]),
+  )
+  const set = result(await jmap([['x:NetworkListener/set', { create }, '0']]))
+  const failed = Object.keys(set.notCreated ?? {})
+  if (failed.length) throw new Error(`Listeners not created: ${JSON.stringify(set.notCreated)}`)
+  console.log(`✓ Added ${wanted.map((l) => l.name).join(' and ')} listeners; restarting`)
+  execSync(`docker restart ${CONTAINER}`, { stdio: 'ignore' })
+  await sleep(2000)
+  await waitHealthy('after adding listeners')
 }
 
 async function createUsers() {
@@ -268,11 +303,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     await waitHealthy('startup')
     await completeBootstrap()
+    await ensureStarttlsListeners()
     await createUsers()
     await seedMail()
     console.log('\nStalwart is ready:')
     console.log(
-      `  IMAP ${STALWART.host}:${STALWART.ports.imap}  SMTP ${STALWART.host}:${STALWART.ports.smtp}  POP3 ${STALWART.host}:${STALWART.ports.pop3}  (TLS, self-signed)`,
+      `  IMAP ${STALWART.host}:${STALWART.ports.imap} (TLS), :${STALWART.ports.imapStarttls} (STARTTLS)  SMTP :${STALWART.ports.smtp} (TLS), :${STALWART.ports.submission} (STARTTLS)  POP3 :${STALWART.ports.pop3}  (self-signed)`,
     )
     console.log(`  JMAP ${STALWART.base}/.well-known/jmap`)
     for (const u of STALWART.users) console.log(`  ${u.name}@${STALWART.domain} / ${u.pass}`)

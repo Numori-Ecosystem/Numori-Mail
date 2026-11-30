@@ -1,0 +1,317 @@
+<template>
+  <UiModal :show="show" max-width="lg" labelledby="setup-title" @close="close">
+    <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-800">
+      <h2 id="setup-title" class="text-base font-semibold text-gray-900 dark:text-gray-100">{{ title }}</h2>
+      <UiButton variant="ghost" color="gray" icon-only :aria-label="$t('setup.close')" @click="close">
+        <UiIcon name="mdi:close" class="size-5" />
+      </UiButton>
+    </div>
+
+    <div class="max-h-[75dvh] overflow-y-auto px-5 py-5" aria-live="polite">
+      <!-- Not on this platform yet -->
+      <UiAlert v-if="!setup.available" color="blue" icon="mdi:information-outline">
+        {{ $t('setup.unavailable') }}
+      </UiAlert>
+
+      <!-- 1. Address -->
+      <form v-else-if="s.step === 'email'" class="space-y-4" novalidate @submit.prevent="setup.lookUp()">
+        <p class="text-sm text-gray-600 dark:text-gray-400">{{ $t('setup.intro') }}</p>
+        <UiFormField :label="$t('setup.yourName')" :hint="$t('setup.yourNameHint')">
+          <UiInput v-model="s.name" autocomplete="name" />
+        </UiFormField>
+        <UiFormField :label="$t('setup.email')" :error="emailError">
+          <UiInput ref="emailInput" v-model="s.email" type="email" autocomplete="email" inputmode="email" required />
+        </UiFormField>
+        <div class="flex items-center justify-between gap-3 pt-2">
+          <p class="text-xs text-gray-500 dark:text-gray-400">{{ $t('setup.privacy') }}</p>
+          <UiButton type="submit" :disabled="!s.email">{{ $t('setup.continue') }}</UiButton>
+        </div>
+      </form>
+
+      <!-- Looking up / signing in -->
+      <div v-else-if="s.step === 'discovering' || s.step === 'testing'" class="flex flex-col items-center gap-3 py-10 text-center" role="status">
+        <UiSpinner size="lg" />
+        <p class="text-sm text-gray-600 dark:text-gray-300">
+          {{ s.step === 'discovering' ? $t('setup.lookingUp', { domain: setup.parts.value?.domain }) : $t('setup.signingIn') }}
+        </p>
+      </div>
+
+      <!-- 2. Password -->
+      <form v-else-if="s.step === 'password'" class="space-y-4" novalidate @submit.prevent="setup.signIn()">
+        <div class="flex items-start gap-3 rounded-xl border border-gray-200 px-4 py-3 dark:border-gray-700">
+          <UiIcon :name="s.provider ? 'mdi:check-decagram-outline' : 'mdi:server-network'" class="mt-0.5 size-5 shrink-0 text-primary-500" aria-hidden="true" />
+          <div class="min-w-0 flex-1 text-sm">
+            <p class="font-medium text-gray-900 dark:text-gray-100">{{ s.email }}</p>
+            <p class="text-gray-500 dark:text-gray-400">{{ foundText }}</p>
+            <p v-if="s.incoming.host" class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400">
+              {{ s.incoming.host }}:{{ s.incoming.port }} · {{ s.outgoing.host }}:{{ s.outgoing.port }}
+            </p>
+          </div>
+          <UiButton variant="ghost" color="gray" size="xs" @click="setup.editSettings()">{{ $t('setup.edit') }}</UiButton>
+        </div>
+
+        <!-- What this provider needs -->
+        <UiAlert v-if="s.provider?.auth === 'oauth'" color="amber" icon="mdi:account-key-outline">
+          {{ $t(`setup.oauth.${s.provider.oauth}`, { provider: s.provider.name }) }}
+        </UiAlert>
+        <UiAlert v-else-if="s.provider?.auth === 'unsupported'" color="amber" icon="mdi:block-helper">
+          {{ $t('setup.unsupported', { provider: s.provider.name }) }}
+        </UiAlert>
+        <template v-else>
+          <div v-if="s.provider?.auth === 'appPassword'" class="rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-800/60 dark:text-gray-300">
+            <p class="font-medium text-gray-900 dark:text-gray-100">{{ $t('setup.appPassword.title', { provider: s.provider.name }) }}</p>
+            <ol class="mt-2 list-decimal space-y-1 pl-5">
+              <li>{{ $t('setup.appPassword.step1', { provider: s.provider.name }) }}</li>
+              <li>{{ $t('setup.appPassword.step2') }}</li>
+              <li>{{ $t('setup.appPassword.step3') }}</li>
+            </ol>
+            <UiButton v-if="s.provider.guide" class="mt-3" size="xs" variant="outline" color="gray" @click="openExternal(s.provider.guide)">
+              <UiIcon name="mdi:open-in-new" class="size-4" />
+              {{ $t('setup.appPassword.open', { provider: s.provider.name }) }}
+            </UiButton>
+            <p v-if="s.provider.oauth === 'google'" class="mt-3 text-xs text-gray-500 dark:text-gray-400">{{ $t('setup.googleSignIn') }}</p>
+          </div>
+          <UiAlert v-if="s.provider?.auth === 'bridge'" color="blue" icon="mdi:bridge">
+            {{ $t('setup.bridge', { provider: s.provider.name }) }}
+          </UiAlert>
+          <UiAlert v-if="s.provider?.enableImap" color="blue" icon="mdi:information-outline">
+            {{ $t('setup.enableImap', { provider: s.provider.name }) }}
+          </UiAlert>
+
+          <UiFormField :label="passwordLabel" :error="passwordError">
+            <UiInput ref="passwordInput" v-model="s.password" type="password" autocomplete="current-password" />
+          </UiFormField>
+        </template>
+
+        <div class="flex items-center justify-between gap-3 pt-2">
+          <UiButton variant="ghost" color="gray" @click="setup.back()">{{ $t('setup.back') }}</UiButton>
+          <UiButton v-if="setup.canUsePassword.value" type="submit" :disabled="!s.password">{{ $t('setup.signIn') }}</UiButton>
+        </div>
+      </form>
+
+      <!-- Manual settings -->
+      <form v-else-if="s.step === 'manual'" class="space-y-5" novalidate @submit.prevent="setup.signIn()">
+        <p class="text-sm text-gray-600 dark:text-gray-400">{{ s.discovery?.incoming ? $t('setup.manualIntro') : $t('setup.notFound', { domain: setup.parts.value?.domain }) }}</p>
+        <fieldset v-for="kind in ['incoming', 'outgoing']" :key="kind" class="space-y-3">
+          <legend class="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $t(`setup.${kind}`) }}</legend>
+          <div class="grid grid-cols-[1fr_6rem] gap-3">
+            <UiFormField :label="$t('setup.server')">
+              <UiInput v-model="s[kind].host" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="kind === 'incoming' ? 'imap.example.com' : 'smtp.example.com'" />
+            </UiFormField>
+            <UiFormField :label="$t('setup.port')">
+              <UiInput v-model.number="s[kind].port" inputmode="numeric" pattern="[0-9]*" :maxlength="5" autocomplete="off" />
+            </UiFormField>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <UiFormField :label="$t('setup.security')">
+              <UiSegmented
+                :model-value="s[kind].security"
+                block
+                size="sm"
+                :options="[
+                  { value: 'tls', label: $t('setup.tls') },
+                  { value: 'starttls', label: $t('setup.starttls') },
+                ]"
+                @update:model-value="setup.setSecurity(kind, $event)"
+              />
+            </UiFormField>
+            <UiFormField :label="$t('setup.username')">
+              <UiInput v-model="s[kind].username" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            </UiFormField>
+          </div>
+          <p v-if="s.test[kind]?.error" class="text-sm text-red-600 dark:text-red-400" role="alert">
+            {{ testError(kind) }}
+          </p>
+          <p v-else-if="s.test[kind]?.ok" class="flex items-center gap-1 text-sm text-success-700 dark:text-success-300">
+            <UiIcon name="mdi:check" class="size-4" aria-hidden="true" />{{ $t('setup.serverOk') }}
+          </p>
+        </fieldset>
+        <UiFormField :label="passwordLabel" :error="passwordError">
+          <UiInput v-model="s.password" type="password" autocomplete="current-password" />
+        </UiFormField>
+        <p class="text-xs text-gray-500 dark:text-gray-400">{{ $t('setup.encryptedOnly') }}</p>
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <UiButton variant="ghost" color="gray" @click="setup.back()">{{ $t('setup.back') }}</UiButton>
+          <UiButton type="submit" :disabled="!s.password || !s.incoming.host || !s.outgoing.host">{{ $t('setup.signIn') }}</UiButton>
+        </div>
+      </form>
+
+      <!-- Certificate -->
+      <div v-else-if="s.step === 'certificate'" class="space-y-4">
+        <UiAlert color="amber" icon="mdi:shield-alert-outline">{{ $t('setup.certificate.intro') }}</UiAlert>
+        <section v-for="cert in s.certificates" :key="cert.fingerprint" class="space-y-2 rounded-xl border border-gray-200 px-4 py-3 text-sm dark:border-gray-700">
+          <p class="font-medium text-gray-900 dark:text-gray-100">{{ $t(`setup.certificate.problem.${cert.problemKind}`) }}</p>
+          <dl class="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1 text-gray-600 dark:text-gray-300">
+            <dt class="text-gray-500">{{ $t('setup.certificate.servers') }}</dt>
+            <dd class="break-all">{{ cert.hosts.join(', ') }}</dd>
+            <dt class="text-gray-500">{{ $t('setup.certificate.issuedTo') }}</dt>
+            <dd class="break-all">{{ cert.subject || '—' }}</dd>
+            <dt class="text-gray-500">{{ $t('setup.certificate.issuedBy') }}</dt>
+            <dd class="break-all">{{ cert.issuer || '—' }}</dd>
+            <dt class="text-gray-500">{{ $t('setup.certificate.validUntil') }}</dt>
+            <dd>{{ formatCertDate(cert.validTo) }}</dd>
+            <dt class="text-gray-500">{{ $t('setup.certificate.fingerprint') }}</dt>
+            <dd class="font-mono text-xs leading-relaxed break-all">{{ cert.fingerprint }}</dd>
+          </dl>
+        </section>
+        <p class="text-sm text-gray-600 dark:text-gray-400">{{ $t('setup.certificate.advice') }}</p>
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <UiButton variant="ghost" color="gray" @click="setup.back()">{{ $t('setup.back') }}</UiButton>
+          <UiButton color="amber" @click="setup.trustCertificates()">{{ $t('setup.certificate.trust') }}</UiButton>
+        </div>
+      </div>
+
+      <!-- Done -->
+      <form v-else-if="s.step === 'done'" class="space-y-4" @submit.prevent="finish">
+        <div class="flex items-center gap-3 rounded-xl bg-success-50 px-4 py-3 text-sm text-success-800 dark:bg-success-500/10 dark:text-success-200">
+          <UiIcon name="mdi:check-circle" class="size-5 shrink-0" aria-hidden="true" />
+          {{ $t('setup.connected', { email: s.email }) }}
+        </div>
+        <UiFormField :label="$t('setup.accountName')" :hint="$t('setup.accountNameHint')">
+          <UiInput v-model="s.accountName" />
+        </UiFormField>
+        <fieldset>
+          <legend class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">{{ $t('setup.colour') }}</legend>
+          <div class="flex flex-wrap gap-2" role="radiogroup" :aria-label="$t('setup.colour')">
+            <button
+              v-for="color in ACCOUNT_COLORS"
+              :key="color"
+              type="button"
+              role="radio"
+              :aria-checked="s.color === color ? 'true' : 'false'"
+              :aria-label="$t(`colors.${color}`)"
+              class="flex size-8 items-center justify-center rounded-full ring-offset-2 ring-offset-white dark:ring-offset-gray-900"
+              :class="[accountColorClasses(color).dot, s.color === color ? 'ring-2 ring-gray-900 dark:ring-gray-100' : '']"
+              @click="s.color = color"
+            >
+              <UiIcon v-if="s.color === color" name="mdi:check" class="size-4 text-white" aria-hidden="true" />
+            </button>
+          </div>
+        </fieldset>
+        <div class="flex justify-end pt-1">
+          <UiButton type="submit" :loading="saving">{{ $t('setup.add') }}</UiButton>
+        </div>
+      </form>
+
+      <UiAlert v-if="generalError" color="red" icon="mdi:alert-circle-outline" class="mt-4" role="alert">{{ generalError }}</UiAlert>
+    </div>
+  </UiModal>
+</template>
+
+<script setup>
+/**
+ * MailAccountSetup — the "Add account" dialog. The steps and checks live in
+ * useAccountSetup(); this shows them.
+ *
+ * @emits {object} added — The saved account.
+ * @emits {void} close
+ */
+import { ACCOUNT_COLORS, accountColorClasses } from '~/utils/accountColors.js'
+
+const props = defineProps({
+  show: { type: Boolean, default: false },
+})
+const emit = defineEmits(['added', 'close'])
+const { t, locale } = useI18n()
+const setup = useAccountSetup()
+const s = setup.state
+const saving = ref(false)
+const emailInput = ref(null)
+const passwordInput = ref(null)
+
+watch(
+  () => props.show,
+  (open) => {
+    if (open) setup.reset()
+  },
+)
+watch(
+  () => s.step,
+  (step) => {
+    if (step === 'done') setup.suggestColor()
+  },
+)
+
+const title = computed(() =>
+  s.step === 'certificate' ? t('setup.certificate.title') : s.step === 'done' ? t('setup.doneTitle') : t('setup.title'),
+)
+
+const foundText = computed(() => {
+  const source = s.discovery?.source
+  if (source === 'provider' || source === 'mx') return t('setup.found.provider', { provider: s.provider?.name })
+  if (source) return t(`setup.found.${source}`, { domain: setup.parts.value?.domain })
+  return ''
+})
+
+const passwordLabel = computed(() =>
+  s.provider?.auth === 'appPassword'
+    ? t('setup.appPasswordLabel')
+    : s.provider?.auth === 'bridge'
+      ? t('setup.bridgePasswordLabel')
+      : t('setup.password'),
+)
+
+const ERRORS = new Set(['invalidEmail', 'alreadyAdded'])
+const emailError = computed(() => (ERRORS.has(s.error) ? t(`setup.errors.${s.error}`) : ''))
+
+/** A wrong password, said next to the password field. */
+const passwordError = computed(() => {
+  const failed = ['incoming', 'outgoing'].filter((k) => s.test[k]?.error?.code === 'AUTH_FAILED')
+  if (!failed.length) return ''
+  return s.provider?.auth === 'appPassword'
+    ? t('setup.errors.authAppPassword', { provider: s.provider.name })
+    : t('setup.errors.auth')
+})
+
+/** Anything else that went wrong, below the step. */
+const generalError = computed(() => {
+  if (!s.error || ERRORS.has(s.error)) return ''
+  if (s.error === 'noPassword') return t('setup.errors.noPassword')
+  if (s.error === 'incomplete') return t('setup.errors.incomplete')
+  const key = `errors.${s.error}`
+  return t(key) === key ? t('errors.generic') : t(key)
+})
+
+function testError(kind) {
+  const error = s.test[kind]?.error
+  if (!error) return ''
+  const server = `${s[kind].host}:${s[kind].port}`
+  switch (error.code) {
+    case 'AUTH_FAILED':
+      return t('setup.errors.serverAuth')
+    case 'CONNECT_FAILED':
+      return t('setup.errors.unreachable', { server })
+    case 'TIMEOUT':
+      return t('setup.errors.timeout', { server })
+    case 'TLS_ERROR':
+      return t('setup.errors.tls', { server })
+    default: {
+      const key = `errors.${error.code}`
+      return t(key) === key ? t('errors.generic') : t(key)
+    }
+  }
+}
+
+const formatCertDate = (value) => {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(locale.value, { dateStyle: 'long' }).format(date)
+}
+
+function openExternal(url) {
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+async function finish() {
+  saving.value = true
+  try {
+    const account = await setup.save()
+    emit('added', account)
+  } finally {
+    saving.value = false
+  }
+}
+
+function close() {
+  emit('close')
+}
+</script>

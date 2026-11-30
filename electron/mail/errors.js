@@ -70,7 +70,9 @@ export function toMailError(error, protocol = 'imap') {
     isTlsCode(code) ||
     isTlsCode(err.reason) ||
     err.tlsFailed ||
-    /certificate|tls|ssl/i.test(err.reason ?? '')
+    /certificate|tls|ssl/i.test(err.reason ?? '') ||
+    // nodemailer wraps certificate failures as socket errors.
+    ((code === 'ESOCKET' || code === 'ECONNECTION') && /certificate|self[- ]signed/i.test(message))
   ) {
     return new MailError(E.TLS_ERROR, message, details)
   }

@@ -20,6 +20,8 @@ export default {
     'app/mail/errors.js',
     'app/mail/transport.js',
     'app/mail/mime/envelope.js',
+    'app/mail/setup/discover.js',
+    'app/mail/setup/providers.js',
     'package.json',
   ],
   protocols: [{ name: 'Email', schemes: ['mailto'] }],

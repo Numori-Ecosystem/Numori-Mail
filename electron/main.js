@@ -18,9 +18,10 @@ import { join, normalize } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { CSP_HEADER, buildCsp } from './csp.js'
-import { createMailSessions } from './mail/sessions.js'
+import { createMailSessions, sanitiseConfig } from './mail/sessions.js'
 import { createImapTransport } from './mail/imap.js'
 import { probeCertificate } from './mail/certificate.js'
+import { discoverAccount, testAccount } from './mail/setup.js'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
@@ -67,19 +68,44 @@ handle('mail:close', (owner, id) => mail.close(owner, id))
 handle('mail:probeCertificate', async (_owner, server) => {
   const host = server?.host
   const port = server?.port
+  const starttls = server?.starttls
   if (
     typeof host !== 'string' ||
     !/^[A-Za-z0-9.:[\]-]{1,253}$/.test(host) ||
     !Number.isInteger(port) ||
     port < 1 ||
-    port > 65535
+    port > 65535 ||
+    (starttls !== undefined && starttls !== 'imap' && starttls !== 'smtp')
   ) {
     return { ok: false, error: { code: 'PROTOCOL_ERROR', message: 'Invalid server' } }
   }
   try {
-    return { ok: true, value: await probeCertificate({ host, port }) }
+    return { ok: true, value: await probeCertificate({ host, port, starttls }) }
   } catch (error) {
     return { ok: false, error: { code: error.code ?? 'TLS_ERROR', message: error.message } }
+  }
+})
+
+// ── Account setup ──
+handle('mail:discover', async (_owner, email) => {
+  try {
+    return { ok: true, value: await discoverAccount(email) }
+  } catch (error) {
+    return { ok: false, error: { code: error.code ?? 'PROTOCOL_ERROR', message: error.message } }
+  }
+})
+handle('mail:test', async (_owner, rawConfig) => {
+  const config = sanitiseConfig(rawConfig)
+  if (!config || config.protocol !== 'imap' || !config.outgoing) {
+    return {
+      ok: false,
+      error: { code: 'PROTOCOL_ERROR', message: 'Invalid account configuration' },
+    }
+  }
+  try {
+    return { ok: true, value: await testAccount(config, createImapTransport) }
+  } catch (error) {
+    return { ok: false, error: { code: error.code ?? 'PROTOCOL_ERROR', message: error.message } }
   }
 })
 

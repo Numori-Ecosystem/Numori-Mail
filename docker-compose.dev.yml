@@ -41,7 +41,9 @@ services:
       STALWART_RECOVERY_ADMIN: admin:numori-dev-admin
     ports:
       - '10025:25' # SMTP (relay)
+      - '10587:587' # SMTP submission (STARTTLS)
       - '10465:465' # SMTP submission (implicit TLS)
+      - '10143:143' # IMAP (STARTTLS)
       - '10993:993' # IMAP (implicit TLS)
       - '10995:995' # POP3 (implicit TLS)
       - '10443:443' # HTTPS: JMAP and the WebUI

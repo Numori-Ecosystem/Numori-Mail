@@ -1,0 +1,290 @@
+/**
+ * Adding an account, step by step: the address, the password (with the
+ * provider's instructions when it needs an app password), a sign-in test,
+ * trusting a self-signed certificate when the server has one, manual
+ * settings when nothing was found, and a name and colour at the end.
+ *
+ * Discovery and the sign-in test run in the platform layer
+ * (electron/mail/setup.js on the desktop) because the app page can neither
+ * look up DNS nor reach other servers. Nothing is saved until both servers
+ * have accepted the password.
+ */
+import db from '~/db.js'
+import { splitAddress } from '~/mail/setup/discover.js'
+import { platformMail } from '~/mail/transports/index.js'
+import { ACCOUNT_COLORS, nextAccountColor } from '~/utils/accountColors.js'
+
+/** Default ports for each security choice. */
+export const DEFAULT_PORTS = {
+  incoming: { tls: 993, starttls: 143 },
+  outgoing: { tls: 465, starttls: 587 },
+}
+
+/** What a certificate problem from the platform means, for the explanation. */
+export function certificateProblem(code) {
+  const c = String(code ?? '')
+  if (/SELF_SIGNED/i.test(c)) return 'selfSigned'
+  if (/EXPIRED/i.test(c)) return 'expired'
+  if (/NOT_YET_VALID/i.test(c)) return 'notYetValid'
+  if (/ALTNAME|HOSTNAME|IP: /i.test(c)) return 'wrongName'
+  if (/UNABLE_TO_(GET|VERIFY)/i.test(c)) return 'unknownIssuer'
+  return 'other'
+}
+
+const blankServer = (kind) => ({
+  host: '',
+  port: DEFAULT_PORTS[kind].tls,
+  security: 'tls',
+  username: '',
+  trustedCertificate: null,
+})
+
+export const useAccountSetup = () => {
+  const bridge = platformMail()
+  const available = !!bridge?.discover
+
+  const state = reactive({
+    step: 'email',
+    name: '',
+    email: '',
+    password: '',
+    discovery: null,
+    provider: null,
+    incoming: blankServer('incoming'),
+    outgoing: blankServer('outgoing'),
+    /** Per-server results of the last test: { ok, error }. */
+    test: { incoming: null, outgoing: null },
+    /** Certificates waiting for the user's decision. */
+    certificates: [],
+    /** The step the certificate question interrupted. */
+    returnTo: 'password',
+    accountName: '',
+    color: ACCOUNT_COLORS[0],
+    error: '',
+    busy: false,
+  })
+
+  function reset() {
+    Object.assign(state, {
+      step: 'email',
+      name: '',
+      email: '',
+      password: '',
+      discovery: null,
+      provider: null,
+      incoming: blankServer('incoming'),
+      outgoing: blankServer('outgoing'),
+      test: { incoming: null, outgoing: null },
+      certificates: [],
+      returnTo: 'password',
+      accountName: '',
+      color: ACCOUNT_COLORS[0],
+      error: '',
+      busy: false,
+    })
+  }
+
+  const parts = computed(() => splitAddress(state.email))
+
+  /** Step 1 → 2: look the address up. */
+  async function lookUp() {
+    state.error = ''
+    if (!parts.value) {
+      state.error = 'invalidEmail'
+      return
+    }
+    const existing = await db.accounts
+      .filter((a) => a.email?.toLowerCase() === parts.value.email)
+      .first()
+    if (existing) {
+      state.error = 'alreadyAdded'
+      return
+    }
+    state.step = 'discovering'
+    const response = await bridge
+      .discover(parts.value.email)
+      .catch((error) => ({ ok: false, error }))
+    const found = response.ok ? response.value : null
+    state.discovery = found
+    state.provider = found?.provider ?? null
+    const fill = (kind, server) => {
+      state[kind] = server
+        ? { ...blankServer(kind), ...server, trustedCertificate: null }
+        : { ...blankServer(kind), host: '', username: parts.value.email }
+    }
+    fill('incoming', found?.incoming)
+    fill('outgoing', found?.outgoing)
+    state.accountName = state.provider?.name ?? parts.value.domain
+    state.step =
+      found?.incoming && found?.outgoing ? 'password' : state.provider ? 'password' : 'manual'
+  }
+
+  /** The provider can be used with a password (normal, app password or bridge). */
+  const canUsePassword = computed(
+    () => !state.provider || !['oauth', 'unsupported'].includes(state.provider.auth),
+  )
+
+  const config = () => ({
+    protocol: 'imap',
+    incoming: { ...toRaw(state.incoming) },
+    outgoing: { ...toRaw(state.outgoing) },
+    auth: { method: 'password', password: state.password },
+  })
+
+  /** Sign in to both servers. */
+  async function signIn() {
+    state.error = ''
+    if (!state.password) {
+      state.error = 'noPassword'
+      return
+    }
+    if (!state.incoming.host || !state.outgoing.host) {
+      state.step = 'manual'
+      state.error = 'incomplete'
+      return
+    }
+    const from = state.step
+    state.step = 'testing'
+    state.test = { incoming: null, outgoing: null }
+    const response = await bridge.test(config()).catch((error) => ({ ok: false, error }))
+    if (!response.ok) {
+      state.error = response.error?.code ?? 'generic'
+      state.step = from === 'testing' ? 'password' : from
+      return
+    }
+    state.test = response.value
+    const { incoming, outgoing } = response.value
+    if (incoming.ok && outgoing.ok) {
+      state.step = 'done'
+      return
+    }
+    const tlsFailures = ['incoming', 'outgoing'].filter(
+      (k) => state.test[k].error?.code === 'TLS_ERROR' && !state[k].trustedCertificate,
+    )
+    if (tlsFailures.length) {
+      await collectCertificates(tlsFailures)
+      if (state.certificates.length) {
+        state.returnTo = from
+        state.step = 'certificate'
+        return
+      }
+    }
+    // A wrong password goes back to the password; anything else to the settings.
+    const auth = [incoming, outgoing].every((r) => r.ok || r.error?.code === 'AUTH_FAILED')
+    state.step = auth && from !== 'manual' ? 'password' : 'manual'
+  }
+
+  /** Read the certificates of the servers that failed on TLS. */
+  async function collectCertificates(kinds) {
+    const seen = new Map()
+    for (const kind of kinds) {
+      const s = state[kind]
+      const response = await bridge
+        .probeCertificate({
+          host: s.host,
+          port: s.port,
+          ...(s.security === 'starttls' ? { starttls: kind === 'incoming' ? 'imap' : 'smtp' } : {}),
+        })
+        .catch(() => null)
+      if (!response?.ok) continue
+      const cert = response.value
+      const known = seen.get(cert.fingerprint)
+      if (known) known.kinds.push(kind)
+      else
+        seen.set(cert.fingerprint, {
+          ...cert,
+          kinds: [kind],
+          hosts: [s.host],
+          problemKind: certificateProblem(cert.problem),
+        })
+      if (known && !known.hosts.includes(s.host)) known.hosts.push(s.host)
+    }
+    state.certificates = [...seen.values()]
+  }
+
+  /** The user trusts the certificates shown: pin them and sign in again. */
+  async function trustCertificates() {
+    for (const cert of state.certificates) {
+      for (const kind of cert.kinds) state[kind].trustedCertificate = cert.pem
+    }
+    state.certificates = []
+    state.step = state.returnTo
+    await signIn()
+  }
+
+  function setSecurity(kind, security) {
+    const s = state[kind]
+    if (s.port === DEFAULT_PORTS[kind][s.security]) s.port = DEFAULT_PORTS[kind][security]
+    s.security = security
+    // A pinned certificate belongs to one endpoint.
+    s.trustedCertificate = null
+  }
+
+  /** Save the account. */
+  async function save() {
+    const p = parts.value
+    const accounts = await db.accounts.toArray()
+    const now = Date.now()
+    const id = crypto.randomUUID()
+    const clean = (s) => ({
+      host: s.host.trim(),
+      port: Number(s.port),
+      security: s.security,
+      username: s.username.trim(),
+      ...(s.trustedCertificate ? { trustedCertificate: s.trustedCertificate } : {}),
+    })
+    const account = {
+      id,
+      name: state.accountName.trim() || p.domain,
+      email: p.email,
+      color: state.color,
+      protocol: 'imap',
+      providerId: state.provider?.id ?? null,
+      incoming: clean(state.incoming),
+      outgoing: clean(state.outgoing),
+      auth: { method: 'password', password: state.password },
+      identities: [
+        { id: crypto.randomUUID(), name: state.name.trim(), email: p.email, signature: '' },
+      ],
+      saveSentCopy: !state.provider?.savesSent,
+      sortOrder: accounts.length,
+      createdAt: now,
+      updatedAt: now,
+    }
+    await db.accounts.put(account)
+    return account
+  }
+
+  /** Called when the done step appears: suggest an unused colour. */
+  async function suggestColor() {
+    const used = (await db.accounts.toArray()).map((a) => a.color)
+    state.color = nextAccountColor(used)
+  }
+
+  return {
+    available,
+    state,
+    parts,
+    canUsePassword,
+    reset,
+    lookUp,
+    signIn,
+    trustCertificates,
+    setSecurity,
+    suggestColor,
+    save,
+    editSettings: () => {
+      state.error = ''
+      state.step = 'manual'
+    },
+    back: () => {
+      state.error = ''
+      if (state.step === 'certificate') {
+        state.certificates = []
+        state.step = state.returnTo
+        return
+      }
+      state.step = state.step === 'manual' && state.discovery?.incoming ? 'password' : 'email'
+    },
+  }
+}
