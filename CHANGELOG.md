@@ -179,6 +179,23 @@ Notable changes to Numori Mail. The format follows
   longer break the whole interface.
 - The development Stalwart now also listens for STARTTLS (IMAP 10143,
   submission 10587).
+- **Numori account** (optional), in Settings. The account API is the one
+  Numori Notes and Numori Clips use (`server/`, Nitro and PostgreSQL), and
+  the app reaches it through one adapter (`app/utils/accountAdapter.js`) so
+  the coming shared Numori Auth replaces a single file. As in Notes, the
+  password never leaves the device: it is stretched into a sign-in key that
+  is sent, and an encryption key that is not.
+  - Create an account, verify its email, sign in and out, recover a
+    forgotten password (opt-in; it deletes what was synced, which is
+    encrypted with the old password).
+  - Profile, plan, password change (signs every device out), how long a
+    device stays signed in, the signed-in devices (sign one or all others
+    out), and deleting the account.
+  - Plans: free and paid. The paid plan's only extra is Google sign-in,
+    whose yearly security assessment Numori pays for; the plan is decided by
+    the server (`entitlements`), never by the app. The desktop app shows as
+    "Numori Mail on macOS" (or Windows, Linux) in the device list.
+  - `scripts/set-plan.mjs` sets a plan until billing exists.
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail

@@ -66,6 +66,23 @@ contract tests empty on every run. Ports are offset by 10000: IMAP 10993,
 SMTP 10465, POP3 10995 (all implicit TLS with a self-signed certificate), and
 the management and JMAP API on `http://127.0.0.1:18080`.
 
+STARTTLS is offered too, on IMAP 10143 and submission 10587.
+
+### Numori account (optional)
+
+The dev server also runs the account API (`server/`, the same API as Numori
+Notes and Numori Clips) against the PostgreSQL in `docker-compose.dev.yml`;
+the tables are created on start. Without `SMTP_HOST` in `.env`, verification
+and recovery codes are printed in the server log instead of emailed.
+
+Accounts start on the free plan. Until billing exists, set a plan by hand:
+
+```bash
+node scripts/set-plan.mjs someone@example.com paid   # or: free
+```
+
+The only difference is Google sign-in (see `server/utils/entitlements.js`).
+
 ### Desktop app
 
 Start the web dev server, then Electron pointed at it in a second terminal:

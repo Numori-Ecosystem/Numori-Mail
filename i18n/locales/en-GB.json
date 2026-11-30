@@ -451,6 +451,10 @@
       "about": {
         "label": "About",
         "description": "Version and licence"
+      },
+      "numori": {
+        "label": "Numori account",
+        "description": "Optional; sync between devices"
       }
     },
     "general": {
@@ -542,5 +546,105 @@
       "privacy": "Numori Mail talks to your mail servers directly from this device. Your mail, your contacts and your searches are stored only here, and nothing passes through Numori."
     },
     "sectionsLabel": "Settings sections"
+  },
+  "account": {
+    "title": "Numori account",
+    "close": "Close",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "create": "Create account",
+    "signInTitle": "Sign in to Numori",
+    "createTitle": "Create a Numori account",
+    "signInIntro": "Use the same Numori account on all your devices.",
+    "createIntro": "Optional. Numori Mail works without one; an account lets your devices share your mail account settings, encrypted so only you can read them.",
+    "name": "Name",
+    "email": "Email",
+    "password": "Password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm password",
+    "passwordHint": "At least 8 characters",
+    "rememberPassword": "Your password is also the key to what is synced. Numori never sees it and cannot recover what it protects, so keep it somewhere safe.",
+    "forgot": "Forgot your password?",
+    "backToSignIn": "Back to sign in",
+    "code": "Code",
+    "verify": "Verify",
+    "resend": "Send a new code",
+    "later": "Later",
+    "verifyTitle": "Verify your email",
+    "verifyIntro": "We sent a 6-digit code to {email}.",
+    "signedInAs": "Signed in as {email}",
+    "signedOut": "Signed out of your Numori account. The mail accounts on this device are kept.",
+    "sessionEnded": "Your Numori account was signed out on this device.",
+    "plans": {
+      "free": "Free",
+      "paid": "Paid"
+    },
+    "recovery": {
+      "title": "Recover your password",
+      "warning": "Recovering your password permanently deletes the mail account settings synced to your Numori account: they are encrypted with your old password. The accounts on this device are kept.",
+      "intro": "Enter your address. If password recovery is turned on for your account, you will receive a code.",
+      "send": "Send a code",
+      "sent": "If recovery is turned on for {email}, a 6-digit code is on its way.",
+      "final": "Setting a new password deletes your synced mail account settings for good. This can’t be undone.",
+      "reset": "Set password and delete synced settings"
+    },
+    "errors": {
+      "credentials": "That email and password don’t match.",
+      "wrongPassword": "That password isn’t right.",
+      "taken": "An account with this email already exists.",
+      "mismatch": "The passwords don’t match.",
+      "code": "That code isn’t right, or it has expired.",
+      "tooMany": "Too many attempts. Wait a little and try again.",
+      "unreachable": "The Numori account service can’t be reached. Check your connection.",
+      "generic": "Something went wrong. Try again."
+    },
+    "settings": {
+      "description": "Optional. Sync your mail account settings between devices",
+      "why": "A Numori account keeps your mail accounts in step across your devices. They are encrypted on this device with a key made from your password, so Numori stores them without being able to read them.",
+      "points": {
+        "1": "Free. Your mail never passes through Numori.",
+        "2": "Coming next: add a mail account on one device and it appears on the others.",
+        "3": "Leave at any time; the accounts on your devices stay."
+      },
+      "unverified": "Your email isn’t verified yet. Verifying it lets you recover your password if you turn recovery on.",
+      "sendCode": "Send a code",
+      "saveProfile": "Save",
+      "saved": "Saved",
+      "plan": "Your plan",
+      "googleSignIn": "Sign in with Google",
+      "googleSignInHint": "Gmail works on every plan with an app password. Google sign-in requires a yearly security assessment that Numori pays for; we aim to make it free too.",
+      "everythingElse": "Everything else, on every device",
+      "included": "Included",
+      "paidOnly": "Paid plan",
+      "security": "Security",
+      "recovery": "Password recovery",
+      "recoveryHint": "Reset a forgotten password by email. Your synced settings are deleted if you do",
+      "duration": "Stay signed in for",
+      "durationHint": "How long a device stays signed in without being used",
+      "durations": {
+        "hour": "1 hour",
+        "day": "1 day",
+        "week": "7 days",
+        "month": "30 days"
+      },
+      "changePassword": "Change password",
+      "changePasswordHint": "Every device is signed out afterwards; sign in again with the new password.",
+      "passwordChanged": "Password changed. Sign in again with the new one.",
+      "sessions": "Signed-in devices",
+      "signOutOthers": "Sign out all others",
+      "signOutSession": "Sign out",
+      "thisDevice": "This device",
+      "unknownDevice": "Unknown device",
+      "lastUsed": "Last used {when}",
+      "leave": "Leave",
+      "signOutHint": "The mail accounts on this device are kept",
+      "delete": "Delete Numori account",
+      "deleteHint": "Deletes the account and everything synced to it",
+      "deleteTitle": "Delete your Numori account?",
+      "deleteBody": "The account and the settings synced to it are deleted from Numori’s servers. Your mail accounts on this device, and your mail on its servers, are not touched. Enter your password to confirm.",
+      "keep": "Keep it",
+      "deleted": "Your Numori account was deleted."
+    }
   }
 }

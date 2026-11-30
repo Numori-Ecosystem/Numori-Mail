@@ -296,8 +296,10 @@
     :statuses="sync.statuses.value"
     @add-account="setupOpen = true"
     @show-shortcuts="helpOpen = true"
+    @sign-in="openAuth"
     @close="settingsOpen = false"
   />
+  <AccountAuthDialog :show="authOpen" :initial-mode="authMode" @signed-in="onSignedIn" @close="authOpen = false" />
   <MailAccountSetup :show="setupOpen" @added="onAccountAdded" @close="setupOpen = false" />
   </div>
 </template>
@@ -665,6 +667,31 @@ async function searchServers() {
   Object.assign(serverSearch, { state: 'done', found: ids.length, failed })
 }
 
+// ── Numori account ──
+// Optional: everything works without one. Restored once; a session signed out
+// elsewhere is mentioned, so the change is not silent.
+const auth = useAuth()
+const authOpen = ref(false)
+const authMode = ref('login')
+function openAuth(mode = 'login') {
+  authMode.value = mode
+  authOpen.value = true
+}
+function onSignedIn(user) {
+  toast.show(t('account.signedInAs', { email: user?.email ?? '' }), { type: 'success', icon: 'mdi:account-check-outline' })
+}
+onMounted(async () => {
+  await auth.restore()
+  if (auth.sessionEnded.value) {
+    toast.show(t('account.sessionEnded'), {
+      icon: 'mdi:account-alert-outline',
+      duration: 8000,
+      action: t('account.signIn'),
+      onAction: () => openAuth('login'),
+    })
+  }
+})
+
 // ── Settings ──
 const settingsOpen = ref(false)
 const settingsSection = ref(null)
@@ -820,7 +847,8 @@ const { modLabel } = useKeyboardShortcuts(
       !helpOpen.value &&
       !outboxOpen.value &&
       !setupOpen.value &&
-      !settingsOpen.value,
+      !settingsOpen.value &&
+      !authOpen.value,
   },
 )
 
