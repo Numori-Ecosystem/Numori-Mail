@@ -44,6 +44,13 @@ export default defineEventHandler(async (event) => {
     auth.userId,
   ])
 
+  // The synced mail accounts are encrypted with a key made from the old
+  // password, which no device will have after this. Drop them; every device
+  // uploads its own accounts again once it signs in with the new password,
+  // so nothing that is on a device is lost.
+  await query('DELETE FROM mail_accounts WHERE user_id = $1', [auth.userId])
+  await query('DELETE FROM deleted_mail_accounts WHERE user_id = $1', [auth.userId])
+
   // Revoke all sessions — user must re-login with new password
   await revokeAllSessions(auth.userId)
 

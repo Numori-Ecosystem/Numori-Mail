@@ -185,6 +185,20 @@ electron/
   trusted for one account after the user has seen its fingerprint; it then
   becomes that account's only trust anchor. STARTTLS is never optional when
   selected.
+- The Numori account is optional. Its password is stretched on the device
+  (PBKDF2, 600,000 rounds, as in Numori Notes) into a sign-in key, which is
+  sent, and an encryption key, which is not. Mail account settings are synced
+  as one AES-GCM ciphertext per account (`app/mail/accountSync.js`); the
+  server stores a random id, a timestamp and the ciphertext, and merges on
+  those alone (`server/utils/accountSync.js`). It cannot read servers,
+  usernames, passwords or signatures. Mail itself is never synced.
+- Because only the password unlocks what is synced, changing or recovering
+  it deletes the server's copy; devices upload theirs again under the new
+  key once signed in.
+- Known limitation, as in Numori Notes: on each device the account settings
+  (including mail passwords) and the sync key are stored unencrypted in the
+  app's local database. Anyone with access to the device's user profile can
+  read them. They are not yet protected with the system keychain.
 
 ## Code conventions
 

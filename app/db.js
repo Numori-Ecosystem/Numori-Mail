@@ -54,6 +54,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  */
 import Dexie from 'dexie'
+import { installChangeTracking } from './mail/accountSync.js'
 
 /** Database name. Distinct from Numori Notes' `NumoriDB`. */
 export const DB_NAME = 'NumoriMailDB'
@@ -91,6 +92,9 @@ export function createDb(name = DB_NAME) {
   db.version(3).stores({
     drafts: 'id, accountId, updatedAt',
   })
+
+  // Accounts note when their synced settings last changed (accountSync.js).
+  installChangeTracking(db)
 
   return db
 }

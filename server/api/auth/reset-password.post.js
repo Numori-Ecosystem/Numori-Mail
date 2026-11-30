@@ -40,6 +40,12 @@ export default defineEventHandler(async (event) => {
     payload.userId,
   ])
 
+  // The synced mail accounts were encrypted with a key made from the old
+  // password, which nobody has any more: delete them (devices push their own
+  // copies again once signed in with the new password).
+  await query('DELETE FROM mail_accounts WHERE user_id = $1', [payload.userId])
+  await query('DELETE FROM deleted_mail_accounts WHERE user_id = $1', [payload.userId])
+
   // Revoke all existing sessions
   await revokeAllSessions(payload.userId)
 

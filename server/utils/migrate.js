@@ -138,5 +138,28 @@ export async function migrate() {
     END $do$
   `)
 
+  // Encrypted mail account settings (see utils/accountSync.js). `payload` is
+  // AES-GCM ciphertext made on the device; the server cannot read it. Times
+  // are the device's milliseconds, compared only with each other.
+  await query(`
+    CREATE TABLE IF NOT EXISTS mail_accounts (
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      client_id  TEXT NOT NULL,
+      payload    TEXT NOT NULL,
+      changed_at BIGINT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, client_id)
+    )
+  `)
+  await query(`
+    CREATE TABLE IF NOT EXISTS deleted_mail_accounts (
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      client_id  TEXT NOT NULL,
+      deleted_at BIGINT NOT NULL,
+      recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, client_id)
+    )
+  `)
+
   console.warn('[migrate] Database tables ready')
 }

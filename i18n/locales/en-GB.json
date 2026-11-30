@@ -604,7 +604,7 @@
       "why": "A Numori account keeps your mail accounts in step across your devices. They are encrypted on this device with a key made from your password, so Numori stores them without being able to read them.",
       "points": {
         "1": "Free. Your mail never passes through Numori.",
-        "2": "Coming next: add a mail account on one device and it appears on the others.",
+        "2": "Add a mail account on one device and it appears on the others.",
         "3": "Leave at any time; the accounts on your devices stay."
       },
       "unverified": "Your email isn’t verified yet. Verifying it lets you recover your password if you turn recovery on.",
@@ -629,7 +629,7 @@
         "month": "30 days"
       },
       "changePassword": "Change password",
-      "changePasswordHint": "Every device is signed out afterwards; sign in again with the new password.",
+      "changePasswordHint": "Every device is signed out afterwards. Sign in again with the new password and each device uploads its mail accounts again, encrypted with the new key.",
       "passwordChanged": "Password changed. Sign in again with the new one.",
       "sessions": "Signed-in devices",
       "signOutOthers": "Sign out all others",
@@ -645,6 +645,16 @@
       "deleteBody": "The account and the settings synced to it are deleted from Numori’s servers. Your mail accounts on this device, and your mail on its servers, are not touched. Enter your password to confirm.",
       "keep": "Keep it",
       "deleted": "Your Numori account was deleted."
+    },
+    "sync": {
+      "now": "Sync now",
+      "syncing": "Syncing your mail accounts…",
+      "pending": "Your mail accounts will sync in a moment.",
+      "justNow": "Mail accounts synced, encrypted, just now.",
+      "minutesAgo": "Mail accounts synced, encrypted, {count} minute ago. | Mail accounts synced, encrypted, {count} minutes ago.",
+      "error": "The last sync didn’t complete. It will try again.",
+      "offline": "Offline. Changes sync when you reconnect.",
+      "unreadable": "{count} synced account was encrypted with a different password and can’t be read here. Sign out and in again with your current password. | {count} synced accounts were encrypted with a different password and can’t be read here. Sign out and in again with your current password."
     }
   }
 }

@@ -25,8 +25,9 @@ export default defineEventHandler(async (event) => {
   }
 
   if (type === 'data') {
-    // Delete all user data (but keep the account)
-    // Add domain-specific data deletion here as needed
+    // Delete the synced mail accounts but keep the Numori account.
+    await query('DELETE FROM mail_accounts WHERE user_id = $1', [auth.userId])
+    await query('DELETE FROM deleted_mail_accounts WHERE user_id = $1', [auth.userId])
     return { deleted: 'data' }
   }
 

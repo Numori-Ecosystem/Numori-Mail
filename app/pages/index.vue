@@ -671,6 +671,8 @@ async function searchServers() {
 // Optional: everything works without one. Restored once; a session signed out
 // elsewhere is mentioned, so the change is not silent.
 const auth = useAuth()
+// Encrypted sync of the mail accounts, while signed in.
+useAccountSync()
 const authOpen = ref(false)
 const authMode = ref('login')
 function openAuth(mode = 'login') {

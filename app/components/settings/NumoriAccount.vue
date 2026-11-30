@@ -31,6 +31,16 @@
           <UiBadge :color="user.plan === 'paid' ? 'primary' : 'gray'">{{ $t(`account.plans.${user.plan}`) }}</UiBadge>
         </div>
 
+        <!-- Sync -->
+        <div class="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-gray-50 px-4 py-3 text-sm dark:bg-gray-800/60" role="status">
+          <UiIcon :name="syncIcon" class="size-5 shrink-0" :class="sync.state.value === 'error' ? 'text-red-500' : 'text-primary-500'" aria-hidden="true" />
+          <span class="min-w-0 flex-1 text-gray-700 dark:text-gray-300">{{ syncText }}</span>
+          <UiButton size="xs" variant="outline" color="gray" :loading="sync.state.value === 'syncing'" @click="sync.syncNow()">{{ $t('account.sync.now') }}</UiButton>
+        </div>
+        <UiAlert v-if="sync.unreadable.value" color="amber" icon="mdi:lock-alert-outline" class="mt-3">
+          {{ $t('account.sync.unreadable', { count: sync.unreadable.value }, sync.unreadable.value) }}
+        </UiAlert>
+
         <UiAlert v-if="!user.emailVerified" color="amber" icon="mdi:email-alert-outline" class="mt-4">
           <div class="space-y-2">
             <p>{{ $t('account.settings.unverified') }}</p>
@@ -181,6 +191,20 @@ const emit = defineEmits(['sign-in'])
 const { t, locale } = useI18n()
 const auth = useAuth()
 const toast = useToast()
+const sync = useAccountSync()
+const now = useNow({ interval: 30_000 })
+const syncIcon = computed(() =>
+  ({ syncing: 'mdi:sync', error: 'mdi:sync-alert', offline: 'mdi:cloud-off-outline' })[sync.state.value] ?? 'mdi:cloud-check-outline',
+)
+const syncText = computed(() => {
+  if (sync.state.value === 'syncing') return t('account.sync.syncing')
+  if (sync.state.value === 'error') return t('account.sync.error')
+  if (sync.state.value === 'offline') return t('account.sync.offline')
+  const at = sync.lastSyncedAt.value
+  if (!at) return t('account.sync.pending')
+  const minutes = Math.floor((now.value.getTime() - at) / 60_000)
+  return minutes < 1 ? t('account.sync.justNow') : t('account.sync.minutesAgo', { count: minutes }, minutes)
+})
 const user = computed(() => auth.user.value ?? {})
 const initials = computed(() => initialsOf({ name: user.value.name, address: user.value.email }))
 

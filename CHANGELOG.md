@@ -196,6 +196,21 @@ Notable changes to Numori Mail. The format follows
     the server (`entitlements`), never by the app. The desktop app shows as
     "Numori Mail on macOS" (or Windows, Linux) in the device list.
   - `scripts/set-plan.mjs` sets a plan until billing exists.
+- **Encrypted account sync.** While signed in to a Numori account, the mail
+  accounts (servers, usernames, passwords, trusted certificates, sending
+  addresses, signatures, name and colour) are kept in step across devices:
+  add one on the laptop and it appears on the phone; rename, change a
+  password or remove it anywhere and the others follow. Each account is
+  encrypted on the device with a key the server never has; the server keeps
+  a random id, a timestamp and the ciphertext, merges newest-first, and
+  remembers removals so an offline device cannot bring one back. The same
+  mailbox added separately on two devices is linked, not duplicated. Mail,
+  folders, contacts and drafts are not synced. Sync runs after signing in, a
+  moment after any change, every five minutes and on reconnecting; Settings
+  shows when it last ran and offers "Sync now".
+- Changing or recovering the Numori password deletes the server's copy,
+  which the old password encrypted; devices upload theirs again under the new
+  key once signed in. Deleting the Numori account deletes it too.
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail

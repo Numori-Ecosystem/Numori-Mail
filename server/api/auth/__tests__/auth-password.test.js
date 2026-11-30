@@ -52,7 +52,7 @@ describe('PUT /api/auth/password', () => {
     await expect(handler({})).rejects.toThrow('User not found')
   })
 
-  it('stores the new hash and signs out every session', async () => {
+  it('stores the new hash, drops unreadable synced data, and signs out every session', async () => {
     const currentAuthKey = 'current-auth-key'
     const currentHash = await bcrypt.hash(currentAuthKey, 4)
     const newAuthKey = 'new-auth-key'
@@ -60,11 +60,14 @@ describe('PUT /api/auth/password', () => {
 
     readBody.mockResolvedValue({ currentAuthKey, newAuthKey })
     mockQuery.mockResolvedValueOnce({ rows: [{ password_hash: currentHash }] })
-    mockQuery.mockResolvedValueOnce({ rows: [] }) // UPDATE password
+    mockQuery.mockResolvedValue({ rows: [] }) // UPDATE password, then the synced data
 
     const result = await handler({})
     expect(result).toEqual({ updated: true })
-    expect(mockQuery).toHaveBeenCalledTimes(2)
+    expect(mockQuery).toHaveBeenCalledTimes(4)
+    // Data encrypted with the old password's key is dropped.
+    expect(mockQuery.mock.calls[2][0]).toMatch(/DELETE FROM mail_accounts/)
+    expect(mockQuery.mock.calls[3][0]).toMatch(/DELETE FROM deleted_mail_accounts/)
     const newHash = mockQuery.mock.calls[1][1][0]
     expect(await bcrypt.compare(newAuthKey, newHash)).toBe(true)
     expect(revokeAllSessions).toHaveBeenCalledWith(1)
