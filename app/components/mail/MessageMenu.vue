@@ -2,16 +2,17 @@
   <UiPopup :show="show" :x="x" :y="y" width="w-60" panel-z="z-[60]" backdrop-z="z-[55]" @close="close">
     <div ref="menuRef" role="menu" :aria-label="$t('actions.menuLabel')" class="py-0.5" @keydown="onKeydown">
       <template v-if="!choosingFolder">
-        <UiDropdownItem
-          v-for="item in items"
-          :key="item.type"
-          role="menuitem"
-          :icon="item.icon"
-          :label="item.label"
-          :shortcut="item.shortcut"
-          :color="item.danger ? 'red' : undefined"
-          @click="pick(item.type)"
-        />
+        <template v-for="item in items" :key="item.type">
+          <UiDropdownItem
+            role="menuitem"
+            :icon="item.icon"
+            :label="item.label"
+            :shortcut="item.shortcut"
+            :color="item.danger ? 'red' : undefined"
+            @click="pick(item.type)"
+          />
+          <div v-if="item.divider" class="my-1 border-t border-gray-100 dark:border-gray-700" role="separator" />
+        </template>
         <UiDropdownItem
           v-if="folders.length"
           role="menuitem"
@@ -85,7 +86,18 @@ const items = computed(() => {
   const anyUnread = props.messages.some((m) => m.unread)
   const allFlagged = props.messages.length > 0 && props.messages.every((m) => m.flagged)
   const inRole = (role) => props.roles.length > 0 && props.roles.every((r) => r === role)
+  const respond =
+    props.messages.length !== 1
+      ? []
+      : inRole('drafts')
+        ? [{ type: 'edit', icon: 'mdi:pencil-outline', shortcut: '↵' }]
+        : [
+            { type: 'reply', icon: 'mdi:reply', shortcut: 'R' },
+            { type: 'replyAll', icon: 'mdi:reply-all', shortcut: 'A' },
+            { type: 'forward', icon: 'mdi:share', shortcut: 'F', divider: true },
+          ]
   const list = [
+    ...respond,
     anyUnread
       ? { type: 'read', icon: 'mdi:email-open-outline', shortcut: 'U' }
       : { type: 'unread', icon: 'mdi:email-mark-as-unread', shortcut: 'U' },

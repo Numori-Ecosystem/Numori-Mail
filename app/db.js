@@ -36,7 +36,10 @@
  *                Kept apart from `messages` so listing a folder never loads
  *                message bodies, and so bodies can be evicted on their own.
  *
- * • outbox     — Messages waiting to be sent (offline compose).
+ * • drafts     — Messages being written, saved as you type. A copy also goes
+ *                to the account's Drafts folder from time to time, so other
+ *                devices see it; this table is what the composer edits.
+ * • outbox     — Messages on their way to the server. See app/mail/outbox.js.
  * • contacts   — Addresses seen or written to, for recipient suggestions.
  * • keys       — OpenPGP / S/MIME keys. Never synced to the Numori account.
  * • actions    — Changes the user made that the server has not confirmed yet
@@ -82,6 +85,11 @@ export function createDb(name = DB_NAME) {
   // ── Version 2 — the action queue ─────────────────────────────────────────
   db.version(2).stores({
     actions: 'id, accountId, folderId, runAfter, createdAt',
+  })
+
+  // ── Version 3 — drafts being written ─────────────────────────────────────
+  db.version(3).stores({
+    drafts: 'id, accountId, updatedAt',
   })
 
   return db

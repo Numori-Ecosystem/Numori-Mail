@@ -11,6 +11,13 @@
       </div>
     </template>
 
+    <div class="px-1 pb-3">
+      <UiButton block :aria-keyshortcuts="'C'" @click="emit('compose')">
+        <UiIcon name="mdi:pencil-outline" class="size-4" />
+        {{ $t('compose.new') }}
+      </UiButton>
+    </div>
+
     <!-- Views that span every account -->
     <UiSidebarItem
       v-for="smart in smartItems"
@@ -21,6 +28,14 @@
       @click="emit('select-view', { type: 'smart', id: smart.id })"
     >
       {{ smart.label }}
+    </UiSidebarItem>
+    <UiSidebarItem
+      v-if="outboxCount"
+      icon="mdi:tray-arrow-up"
+      :badge="outboxCount"
+      @click="emit('open-outbox')"
+    >
+      {{ $t('outbox.title') }}
     </UiSidebarItem>
 
     <!-- One section per account -->
@@ -73,6 +88,8 @@
  *   `{ type: 'folder', folderId }`.
  * @emits {{ ids: string[], folderId: string, label: string }} move-messages —
  *   Messages were dropped on a folder.
+ * @emits {void} compose — "New message" was pressed.
+ * @emits {void} open-outbox — The Outbox entry was pressed.
  * @slot footer — Pinned below the folders.
  */
 import { SMART_VIEWS } from '~/utils/mailbox.js'
@@ -91,9 +108,11 @@ const props = defineProps({
   multipleAccounts: { type: Boolean, default: false },
   /** accountId → sync status from useSyncEngine. */
   statuses: { type: Object, default: () => ({}) },
+  /** Messages not sent yet; the Outbox entry shows only when there are some. */
+  outboxCount: { type: Number, default: 0 },
 })
 
-const emit = defineEmits(['select-view', 'move-messages'])
+const emit = defineEmits(['select-view', 'move-messages', 'compose', 'open-outbox'])
 const { t } = useI18n()
 
 const DRAG_TYPE = 'application/x-numori-messages'

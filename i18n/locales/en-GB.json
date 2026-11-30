@@ -128,7 +128,11 @@
       "destroy": "Delete permanently",
       "junk": "Mark as junk",
       "notJunk": "Not junk",
-      "move": "Move"
+      "move": "Move",
+      "reply": "Reply",
+      "replyAll": "Reply all",
+      "forward": "Forward",
+      "edit": "Edit draft"
     },
     "done": {
       "read": "Marked as read | {count} marked as read",
@@ -170,7 +174,8 @@
       "navigate": "Move around",
       "select": "Select",
       "act": "Act on messages",
-      "app": "App"
+      "app": "App",
+      "write": "Write"
     },
     "commands": {
       "next": "Next message",
@@ -189,7 +194,117 @@
       "toggleRead": "Mark as read or unread",
       "move": "Move to folder",
       "undo": "Undo",
-      "help": "Show keyboard shortcuts"
+      "help": "Show keyboard shortcuts",
+      "compose": "New message",
+      "reply": "Reply",
+      "replyAll": "Reply all",
+      "forward": "Forward",
+      "send": "Send (while writing)"
+    }
+  },
+  "compose": {
+    "new": "New message",
+    "title": {
+      "new": "New message",
+      "reply": "Reply",
+      "replyAll": "Reply all",
+      "forward": "Forward"
+    },
+    "respond": "Respond",
+    "reply": "Reply",
+    "replyAll": "Reply all",
+    "forward": "Forward",
+    "editDraft": "Edit draft",
+    "from": "From",
+    "to": "To",
+    "cc": "Cc",
+    "bcc": "Bcc",
+    "subject": "Subject",
+    "body": "Message",
+    "placeholder": "Write your message",
+    "removeRecipient": "Remove {chip}",
+    "invalidAddress": "not a valid address",
+    "includeSignature": "Add signature",
+    "showQuote": "Show quoted text",
+    "showForwarded": "Show forwarded message",
+    "hideQuote": "Hide",
+    "removeQuote": "Remove quoted text",
+    "removeForwarded": "Remove forwarded message",
+    "quotedText": "Quoted message",
+    "attachments": "Attachments",
+    "attach": "Attach files",
+    "removeAttachment": "Remove {name}",
+    "dropFiles": "Drop files to attach them",
+    "send": "Send",
+    "discard": "Discard draft",
+    "close": "Close and keep draft",
+    "minimize": "Minimise",
+    "restore": "Show the message you are writing",
+    "expand": "Larger",
+    "shrink": "Smaller",
+    "savedJustNow": "Draft saved",
+    "savedMinutesAgo": "Draft saved {count} minute ago | Draft saved {count} minutes ago",
+    "draftSaved": "Draft saved",
+    "discarded": "Draft discarded",
+    "sending": "Sending…",
+    "sent": "Message sent",
+    "tooLate": "Too late to undo: the message has been sent.",
+    "failed": "“{subject}” wasn’t sent. {reason}",
+    "openAgain": "Open",
+    "needsBody": "This message hasn’t been downloaded, so it can’t be forwarded yet. {reason}",
+    "couldNotOpen": "That message couldn’t be opened for writing.",
+    "attachmentWords": "attached,attachment,attaching,enclosed",
+    "errors": {
+      "noRecipients": "Add at least one recipient.",
+      "invalidRecipients": "Check these addresses: {list}",
+      "noSender": "This account has no address to send from."
+    },
+    "warnings": {
+      "title": "Send this message?",
+      "noSubject": "It has no subject.",
+      "mentionsAttachment": "It mentions an attachment, but nothing is attached.",
+      "large": "It is very large. Many mail servers refuse messages over 25 MB.",
+      "sendAnyway": "Send anyway",
+      "back": "Go back"
+    },
+    "format": {
+      "toolbar": "Formatting",
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "strike": "Strikethrough",
+      "link": "Link",
+      "bulletList": "Bulleted list",
+      "orderedList": "Numbered list",
+      "blockquote": "Quote",
+      "clear": "Clear formatting",
+      "linkAddress": "Link address",
+      "applyLink": "Apply",
+      "removeLink": "Remove link"
+    },
+    "quote": {
+      "wrote": "On {date}, {name} wrote:",
+      "forwarded": "Forwarded message",
+      "from": "From",
+      "date": "Date",
+      "subject": "Subject",
+      "to": "To",
+      "cc": "Cc"
+    }
+  },
+  "outbox": {
+    "title": "Outbox",
+    "close": "Close",
+    "empty": "Nothing waiting to be sent.",
+    "to": "To {list}",
+    "edit": "Edit",
+    "retry": "Try again now",
+    "state": {
+      "waiting": "About to be sent",
+      "offline": "Waiting for a connection",
+      "sending": "Sending",
+      "filing": "Sent; saving a copy in Sent",
+      "failed": "Not sent. {reason}"
     }
   }
 }

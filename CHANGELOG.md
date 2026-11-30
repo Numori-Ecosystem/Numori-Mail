@@ -99,6 +99,35 @@ Notable changes to Numori Mail. The format follows
   J / K next / previous, G then I for the inbox, ? for the full list. Each
   button names its shortcut. In Bin, Delete asks before deleting permanently;
   in Junk, ! means "not junk". After an action the next message opens.
+- **Writing mail.** New message (C or the sidebar button), Reply (R), Reply
+  all (A, shown only when it reaches someone Reply does not) and Forward (F),
+  from the reader, the right-click menu or the keyboard. Reply goes to
+  Reply-To when set, answers from the address the message was sent to, and
+  threads correctly (In-Reply-To, References). Forwards keep the attachments.
+- **The composer** docks bottom right on wide screens, without blocking the
+  rest of the app (minimise, enlarge), and is a full-height sheet on phones.
+  Recipients are chips with suggestions from people you have written to and
+  people who have written to you. The text editor (Tiptap) allows bold,
+  italic, underline, strike, links, lists and quotes. Each identity's
+  signature and the quoted original are kept outside the editor and joined on
+  when sending, so the original keeps its formatting. Files can be attached or
+  dropped in. Cmd/Ctrl+Enter sends.
+- **Drafts are never lost.** Saved on the device as you type, and copied to
+  the account's Drafts folder every 30 seconds and on close, replacing the
+  previous copy. Drafts from other devices open with "Edit draft". Discarding
+  offers Undo.
+- **Sending with Undo.** A message waits five seconds before it leaves, so
+  Undo brings it back to the composer. It is then queued in the outbox, sent
+  once, filed in Sent, and its draft removed; a reply marks the original as
+  answered. Offline, it waits and goes when the connection returns. A message
+  the server refuses stays in the Outbox (shown in the sidebar) with the
+  reason, ready to be fixed and sent again. Before sending, the app asks about
+  a missing subject, an attachment mentioned but not attached, or a very
+  large message.
+- `mailto:` links in messages open the composer with their recipients,
+  subject and text (never headers such as From).
+- The interface font now loads weights 400 to 700, so bold and semibold text
+  are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail
   server (IMAP, POP3, SMTP, JMAP) for local testing. `npm run dev:mail:setup`
   configures Stalwart, creates the development and contract-test users, and

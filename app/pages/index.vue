@@ -16,8 +16,11 @@
         :folders-by-id="mailbox.foldersById.value"
         :multiple-accounts="mailbox.multipleAccounts.value"
         :statuses="sync.statuses.value"
+        :outbox-count="compose.outbox.value.length"
         @select-view="onSelectView"
         @move-messages="onDropMessages"
+        @compose="startCompose"
+        @open-outbox="outboxOpen = true"
       >
         <template v-if="isDev" #footer>
           <div class="space-y-1">
@@ -120,8 +123,11 @@
             :error="bodyError"
             :empty-description="readerEmptyDescription"
             @retry="loadBody"
+            @mailto="onMailto"
           >
             <template v-if="mailbox.selectedMessage.value" #actions>
+              <MailReplyBar :is-draft="selectedIsDraft" :can-reply-all="canReplyAll" @respond="respondTo" />
+              <span class="mx-1 h-5 w-px bg-gray-200 dark:bg-gray-700" aria-hidden="true" />
               <MailActionBar
                 :messages="[mailbox.selectedMessage.value]"
                 :roles="rolesOf([mailbox.selectedMessage.value])"
@@ -145,8 +151,10 @@
           show-back
           @back="closeReader"
           @retry="loadBody"
+          @mailto="onMailto"
         >
           <template #actions>
+            <MailReplyBar :is-draft="selectedIsDraft" :can-reply-all="canReplyAll" @respond="respondTo" />
             <MailActionBar
               :messages="[mailbox.selectedMessage.value]"
               :roles="rolesOf([mailbox.selectedMessage.value])"
@@ -174,6 +182,15 @@
             />
           </template>
         </MailMessageList>
+        <UiButton
+          v-if="!readerOpen"
+          class="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-lg"
+          icon-only
+          :aria-label="$t('compose.new')"
+          @click="startCompose"
+        >
+          <UiIcon name="mdi:pencil-outline" class="size-6" />
+        </UiButton>
       </template>
       </div>
     </div>
@@ -191,6 +208,15 @@
       @close="closeMenu"
     />
     <MailShortcutsHelp :show="helpOpen" :mod-label="modLabel" @close="helpOpen = false" />
+    <MailComposeWindow v-if="mailbox.hasAccounts.value" :accounts="mailbox.accounts.value" />
+    <MailOutboxDialog
+      :show="outboxOpen"
+      :items="compose.outbox.value"
+      :accounts-by-id="mailbox.accountsById.value"
+      @edit="onEditOutbox"
+      @retry="compose.retryOutbox()"
+      @close="outboxOpen = false"
+    />
     <UiPrompt
       :show="!!pendingDestroy"
       icon="mdi:delete-forever-outline"
@@ -231,6 +257,7 @@ import {
   removeSampleAccounts,
 } from '~/mail/transports/samples.js'
 import { addDevStalwartAccount } from '~/mail/transports/devStalwart.js'
+import { ownAddresses, replyRecipients } from '~/mail/compose.js'
 
 const { t } = useI18n()
 const colorMode = useColorMode()
@@ -249,6 +276,8 @@ const mailbox = useMailbox({
 sync = useSyncEngine(mailbox.accounts)
 actions = useActions(sync)
 const toast = useToast()
+const compose = useCompose({ sync, actions, accounts: mailbox.accounts })
+provide('compose', compose)
 
 // Keep the open folder live (IDLE) and refresh it when it is opened.
 watch(
@@ -504,10 +533,13 @@ function closeMenu() {
   listRef.value?.focus()
 }
 
+const RESPONSES = new Set(['reply', 'replyAll', 'forward', 'edit'])
+
 function onMenuAction(type) {
   const ids = menu.ids
   closeMenu()
-  act(type, ids)
+  if (RESPONSES.has(type)) respondTo(type, ids[0])
+  else act(type, ids)
 }
 
 function onMenuMove(folder) {
@@ -518,6 +550,51 @@ function onMenuMove(folder) {
 
 function onDropMessages({ ids, folderId, label }) {
   perform('move', ids, { destination: folderId, destinationName: label })
+}
+
+// ── Writing ──
+const outboxOpen = ref(false)
+
+/** The account a new message is from: the open folder's, else the open message's, else the first. */
+const composeAccountId = () =>
+  mailbox.viewAccount.value?.id ?? mailbox.selectedMessage.value?.accountId ?? mailbox.accounts.value[0]?.id
+
+const startCompose = () => {
+  sidebarOpen.value = false
+  compose.compose(composeAccountId())
+}
+
+const selectedIsDraft = computed(() => {
+  const m = mailbox.selectedMessage.value
+  return !!m && mailbox.foldersById.value.get(m.folderId)?.role === 'drafts'
+})
+
+/** Reply all only when it would reach someone Reply does not. */
+const canReplyAll = computed(() => {
+  const m = mailbox.selectedMessage.value
+  const account = m && mailbox.accountsById.value.get(m.accountId)
+  if (!account) return false
+  return replyRecipients(m, { mode: 'replyAll', own: ownAddresses(account) }).cc.length > 0
+})
+
+/**
+ * @param {'reply' | 'replyAll' | 'forward' | 'edit'} mode
+ * @param {string} [id] Defaults to the open message.
+ */
+function respondTo(mode, id = mailbox.selectedId.value) {
+  if (!id) return
+  const run = mode === 'edit' ? compose.editServerDraft(id) : compose.respond(id, mode)
+  run.catch((error) => {
+    console.warn('[compose]', error)
+    toast.show(t('compose.couldNotOpen'), { type: 'warning', icon: 'mdi:alert-outline' })
+  })
+}
+
+const onMailto = (href) => compose.openMailto(href, mailbox.selectedMessage.value?.accountId)
+
+function onEditOutbox(id) {
+  outboxOpen.value = false
+  compose.reopenFromOutbox(id)
 }
 
 // ── Keyboard ──
@@ -562,11 +639,20 @@ const { modLabel } = useKeyboardShortcuts(
         return
       case 'move':
         return openMoveMenu(targetIds())
+      case 'compose':
+        return startCompose()
+      case 'reply':
+      case 'replyAll':
+      case 'forward':
+        return respondTo(selectedIsDraft.value ? 'edit' : command)
       default:
         return act(command)
     }
   },
-  { enabled: () => mailbox.hasAccounts.value && !menu.show && !pendingDestroy.value && !helpOpen.value },
+  {
+    enabled: () =>
+      mailbox.hasAccounts.value && !menu.show && !pendingDestroy.value && !helpOpen.value && !outboxOpen.value,
+  },
 )
 
 // ── Message bodies ──

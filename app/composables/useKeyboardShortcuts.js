@@ -29,6 +29,11 @@ export const SHORTCUTS = [
   { keys: ['u'], command: 'toggleRead', group: 'act' },
   { keys: ['v'], command: 'move', group: 'act' },
   { keys: ['z'], command: 'undo', group: 'act' },
+  { keys: ['c'], command: 'compose', group: 'write' },
+  { keys: ['r'], command: 'reply', group: 'write' },
+  { keys: ['a'], command: 'replyAll', group: 'write' },
+  { keys: ['f'], command: 'forward', group: 'write' },
+  { keys: ['⌘', '↵'], command: 'send', group: 'write', chord: true },
   { keys: ['?'], command: 'help', group: 'app' },
 ]
 
@@ -52,6 +57,10 @@ const KEYMAP = {
   u: 'toggleRead',
   v: 'move',
   z: 'undo',
+  c: 'compose',
+  r: 'reply',
+  a: 'replyAll',
+  f: 'forward',
   '?': 'help',
 }
 
@@ -59,6 +68,8 @@ const KEYMAP = {
 function isTyping(event) {
   const el = event.target
   if (!el || el === document.body) return false
+  // Inside the composer (or anything else that opts out), keys are its own.
+  if (el.closest?.('[data-shortcuts="off"]')) return true
   if (el.isContentEditable) return true
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
 }
