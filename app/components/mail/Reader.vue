@@ -55,10 +55,18 @@
       </header>
 
       <div class="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
-        <div v-if="loading && !body" class="max-w-2xl space-y-3" aria-hidden="true">
-          <UiSkeleton :lines="4" />
+        <div v-if="loading && !body" class="max-w-2xl space-y-3">
+          <UiSkeleton :lines="4" :label="$t('reader.loading')" />
           <UiSkeleton :lines="3" />
         </div>
+        <UiAlert v-else-if="error && !body" color="amber" icon="mdi:alert-outline" class="max-w-2xl">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="flex-1">{{ errorMessage }}</span>
+            <UiButton size="sm" variant="outline" color="gray" @click="emit('retry')">
+              {{ $t('reader.retry') }}
+            </UiButton>
+          </div>
+        </UiAlert>
         <!-- Plain text for now; Task 6 replaces this with the sanitised,
              sandboxed HTML renderer. -->
         <div
@@ -84,24 +92,35 @@
  * MailReader — the reading pane: subject, sender, recipients, date and body.
  *
  * @emits {void} back — The back button was pressed (small screens).
+ * @emits {void} retry — Try downloading the body again.
  */
 import { displayName, initialsOf } from '~/utils/address.js'
 import { formatFullDate } from '~/utils/format.js'
 import { accountColorClasses } from '~/utils/accountColors.js'
 
-defineProps({
+const props = defineProps({
   message: { type: Object, default: null },
   body: { type: Object, default: null },
   /** The message's account, shown as a badge. */
   account: { type: Object, default: null },
   loading: { type: Boolean, default: false },
+  /** Why the body could not be loaded (a MailError), if it could not. */
+  error: { type: Object, default: null },
   /** Show a back button (single-pane layout). */
   showBack: { type: Boolean, default: false },
   emptyDescription: { type: String, default: '' },
 })
 
-const emit = defineEmits(['back'])
-const { locale } = useI18n()
+const emit = defineEmits(['back', 'retry'])
+const { t, locale } = useI18n()
+
+/** A translated explanation, chosen by error code. */
+const errorMessage = computed(() => {
+  const code = props.error?.code
+  const key = `errors.${code}`
+  const message = code ? t(key) : ''
+  return message && message !== key ? message : t('errors.generic')
+})
 
 const fullList = (list) =>
   list.map((a) => (a.name ? `${displayName(a)} <${a.address}>` : a.address)).join(', ')

@@ -36,7 +36,8 @@
         :title="account.email"
       >
         <span class="size-2 shrink-0 rounded-full" :class="accountColorClasses(account.color).dot" aria-hidden="true" />
-        <span class="truncate">{{ account.name }}</span>
+        <span class="min-w-0 flex-1 truncate">{{ account.name }}</span>
+        <MailSyncStatus :status="statuses[account.id]" />
       </h2>
       <UiTree
         :nodes="nodes"
@@ -81,6 +82,8 @@ const props = defineProps({
   foldersById: { type: Map, required: true },
   /** Whether there is more than one account; "All inboxes" only then. */
   multipleAccounts: { type: Boolean, default: false },
+  /** accountId → sync status from useSyncEngine. */
+  statuses: { type: Object, default: () => ({}) },
 })
 
 const emit = defineEmits(['select-view'])

@@ -56,7 +56,9 @@
     "empty": {
       "title": "No message selected",
       "description": "Choose a message to read it here. Use the arrow keys or J and K to move through the list."
-    }
+    },
+    "loading": "Loading message",
+    "retry": "Try again"
   },
   "empty": {
     "noAccounts": {
@@ -66,6 +68,29 @@
   },
   "dev": {
     "loadSamples": "Load sample mailboxes",
-    "removeSamples": "Remove sample mailboxes"
+    "removeSamples": "Remove sample mailboxes",
+    "simulateNewMail": "Simulate new mail"
+  },
+  "sync": {
+    "busy": "Syncing",
+    "waiting": "Waiting to reconnect",
+    "error": "Needs attention"
+  },
+  "errors": {
+    "generic": "Something went wrong while talking to the mail server.",
+    "AUTH_FAILED": "The mail server did not accept the password.",
+    "AUTH_EXPIRED": "Sign-in has expired. Sign in to this account again.",
+    "TLS_ERROR": "The server’s security certificate could not be verified.",
+    "CONNECT_FAILED": "The mail server could not be reached.",
+    "OFFLINE": "This device is offline.",
+    "CONNECTION_LOST": "The connection to the mail server was lost.",
+    "TIMEOUT": "The mail server took too long to answer.",
+    "FOLDER_NOT_FOUND": "This folder no longer exists on the server.",
+    "MESSAGE_NOT_FOUND": "This message is no longer on the server. It may have been moved or deleted elsewhere.",
+    "UNSUPPORTED": "This account type is not available on this device yet.",
+    "QUOTA_EXCEEDED": "The mailbox is full.",
+    "SEND_REJECTED": "The server refused to send this message.",
+    "SERVER_ERROR": "The mail server reported an error.",
+    "PROTOCOL_ERROR": "The mail server sent a reply Numori Mail did not understand."
   }
 }

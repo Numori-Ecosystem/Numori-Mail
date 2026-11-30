@@ -1,0 +1,59 @@
+/**
+ * The sync engine, as reactive state.
+ *
+ * One engine for the whole app (module-level), started on the client. It
+ * follows the accounts table — adding, editing or removing an account starts,
+ * restarts or stops its runner — and reconnects everything when the device
+ * comes back online.
+ *
+ * Exposes each account's sync state for the sidebar, and the handful of
+ * engine calls the UI needs: open a folder, fetch a body.
+ */
+import db from '~/db.js'
+import { createSyncEngine } from '~/mail/engine.js'
+import { createTransport } from '~/mail/transports/index.js'
+
+let engine = null
+const statuses = ref({})
+
+export const useSyncEngine = (accounts) => {
+  if (import.meta.client && !engine) {
+    engine = createSyncEngine({
+      db,
+      createTransport,
+      isOnline: () => navigator.onLine,
+      onStatus: (accountId, status) => {
+        statuses.value = { ...statuses.value, [accountId]: status }
+      },
+    })
+  }
+
+  if (engine && accounts) {
+    watch(
+      accounts,
+      (list) => {
+        engine.setAccounts(list)
+        // Forget statuses of removed accounts.
+        const ids = new Set(list.map((a) => a.id))
+        const kept = Object.fromEntries(
+          Object.entries(statuses.value).filter(([id]) => ids.has(id)),
+        )
+        if (Object.keys(kept).length !== Object.keys(statuses.value).length) statuses.value = kept
+      },
+      { immediate: true },
+    )
+
+    const online = useOnline()
+    watch(online, (isOnline) => {
+      if (isOnline) engine.notifyOnline()
+    })
+  }
+
+  return {
+    statuses,
+    engine: () => engine,
+    watchFolder: (folderId) => engine?.watchFolder(folderId),
+    fetchBody: (messageId) => engine?.fetchBody(messageId),
+    setFlags: (messageIds, change) => engine?.setFlags(messageIds, change),
+  }
+}

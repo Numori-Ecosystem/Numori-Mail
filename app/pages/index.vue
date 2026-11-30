@@ -15,13 +15,20 @@
         :current-view-key="mailbox.currentViewKey.value"
         :folders-by-id="mailbox.foldersById.value"
         :multiple-accounts="mailbox.multipleAccounts.value"
+        :statuses="sync.statuses.value"
         @select-view="onSelectView"
       >
         <template v-if="isDev && hasFixtures" #footer>
-          <UiButton variant="ghost" color="gray" size="sm" block @click="removeSamples">
-            <UiIcon name="mdi:broom" class="size-4" />
-            {{ $t('dev.removeSamples') }}
-          </UiButton>
+          <div class="space-y-1">
+            <UiButton variant="ghost" color="gray" size="sm" block @click="simulateNewMail">
+              <UiIcon name="mdi:email-plus-outline" class="size-4" />
+              {{ $t('dev.simulateNewMail') }}
+            </UiButton>
+            <UiButton variant="ghost" color="gray" size="sm" block @click="removeSamples">
+              <UiIcon name="mdi:broom" class="size-4" />
+              {{ $t('dev.removeSamples') }}
+            </UiButton>
+          </div>
         </template>
       </MailSidebar>
     </template>
@@ -67,8 +74,10 @@
             :message="mailbox.selectedMessage.value"
             :body="mailbox.selectedBody.value"
             :account="readerAccount"
-            :loading="mailbox.bodyLoading.value"
+            :loading="bodyLoading"
+            :error="bodyError"
             :empty-description="readerEmptyDescription"
+            @retry="loadBody"
           />
         </template>
       </UiSplitPane>
@@ -80,9 +89,11 @@
           :message="mailbox.selectedMessage.value"
           :body="mailbox.selectedBody.value"
           :account="readerAccount"
-          :loading="mailbox.bodyLoading.value"
+          :loading="bodyLoading"
+          :error="bodyError"
           show-back
           @back="closeReader"
+          @retry="loadBody"
         />
         <MailMessageList
           v-else
@@ -108,13 +119,32 @@
  * has to re-create it.
  */
 import db from '~/db.js'
-import { clearFixtures, seedFixtures } from '~/utils/fixtures.js'
+import {
+  createSampleAccounts,
+  deliverSampleMessage,
+  removeSampleAccounts,
+} from '~/mail/transports/samples.js'
 
 const { t } = useI18n()
 const colorMode = useColorMode()
 const isDev = import.meta.dev
 
-const mailbox = useMailbox()
+// The engine follows the accounts the mailbox reads; the mailbox writes flag
+// changes back through the engine. `sync` is assigned before any message can
+// be opened, so the late binding is safe.
+let sync = null
+const mailbox = useMailbox({ writeFlags: (ids, change) => sync.setFlags(ids, change) })
+sync = useSyncEngine(mailbox.accounts)
+
+// Keep the open folder live (IDLE) and refresh it when it is opened.
+watch(
+  mailbox.currentViewKey,
+  () => {
+    const view = mailbox.view.value
+    sync.watchFolder(view.type === 'folder' ? view.folderId : null)
+  },
+  { immediate: true },
+)
 
 // ── Theme ──
 const isDark = computed(() => colorMode.value === 'dark')
@@ -171,6 +201,7 @@ const listProps = computed(() => ({
   showRecipients: showRecipients.value,
   loading: mailbox.messagesLoading.value,
   emptyTitle: emptyTitle.value,
+  viewKey: mailbox.currentViewKey.value,
 }))
 
 // ── Reader ──
@@ -209,11 +240,51 @@ watch(readerOpen, (open) => {
   }
 })
 
+// ── Message bodies ──
+// Bodies are downloaded when a message is opened. A failure (offline, the
+// message deleted elsewhere) is shown in the reader with a retry button.
+const fetching = ref(null)
+const bodyError = ref(null)
+const bodyLoading = computed(
+  () => mailbox.bodyLoading.value || (fetching.value !== null && fetching.value === mailbox.selectedId.value),
+)
+
+const loadBody = async () => {
+  const id = mailbox.selectedId.value
+  if (!id) return
+  bodyError.value = null
+  fetching.value = id
+  try {
+    await sync.fetchBody(id)
+  } catch (error) {
+    if (mailbox.selectedId.value === id) bodyError.value = error
+  } finally {
+    if (fetching.value === id) fetching.value = null
+  }
+}
+
+watch(
+  [mailbox.selectedId, mailbox.selectedBody, () => mailbox.bodyLoading.value],
+  ([id, body, loading]) => {
+    if (!id || body || loading || fetching.value === id) return
+    if (bodyError.value) return
+    loadBody()
+  },
+)
+watch(mailbox.selectedId, () => {
+  bodyError.value = null
+})
+
 // ── Development samples ──
 const { value: hasFixtures } = useLiveQuery(
   async () => (await db.accounts.filter((a) => a.fixture).count()) > 0,
   false,
 )
-const loadSamples = () => seedFixtures(db)
-const removeSamples = () => clearFixtures(db)
+const loadSamples = () => createSampleAccounts(db)
+const removeSamples = () => removeSampleAccounts(db)
+const simulateNewMail = () => {
+  const accounts = mailbox.accounts.value.filter((a) => a.fixture)
+  const account = accounts[Math.floor(Math.random() * accounts.length)]
+  if (account) deliverSampleMessage(account)
+}
 </script>

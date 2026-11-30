@@ -86,6 +86,8 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   emptyTitle: { type: String, required: true },
   emptyDescription: { type: String, default: '' },
+  /** Identifies the view; changing it scrolls back to the top. */
+  viewKey: { type: String, default: '' },
 })
 
 const emit = defineEmits(['select', 'open', 'load-more'])
@@ -96,6 +98,13 @@ const ROW_HEIGHT = 84
 const headingId = useId()
 const listRef = ref(null)
 const now = useNow({ interval: 60_000 })
+
+// A different folder starts at its newest message, not wherever the last one
+// was scrolled to.
+watch(
+  () => props.viewKey,
+  () => listRef.value?.scrollToIndex(0, 'start'),
+)
 
 const rowIdOf = (id) => `msg-${id}`
 const selectedIndex = computed(() => props.messages.findIndex((m) => m.id === props.selectedId))

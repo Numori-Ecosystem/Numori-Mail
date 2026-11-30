@@ -98,6 +98,33 @@ server/               Nitro: the optional Numori account API
 test/                 Vitest setup and project-level tests
 ```
 
+## Architecture
+
+```
+app/mail/
+├── transport.js        The MailTransport contract every protocol implements
+├── errors.js           MailError and its codes
+├── sync.js             One account's folders and messages → the local cache
+├── engine.js           A runner per account: connect, sync, IDLE, reconnect
+├── mime/               Building and parsing messages (shared by every platform)
+└── transports/
+    ├── index.js        Which transport an account uses on this platform
+    ├── mock.js         In-memory mail server, for tests and development
+    └── samples.js      The development sample mailboxes
+```
+
+Mail never passes through Numori's servers. Each platform speaks the mail
+protocols from the device; everything above the transport (parsing,
+encryption, the cache, sync, the interface) is shared JavaScript. Transports
+exchange raw message bytes, so a message reads the same on every platform.
+
+The local database (`app/db.js`) is a cache of the mail servers. The interface
+reads it through live queries, so when the sync engine writes, the list and
+the counts update by themselves.
+
+Every transport must pass the contract suite in
+`app/mail/__tests__/contract.js`. The mock passes it in `npm test`.
+
 ## Code conventions
 
 Shared with the rest of the ecosystem — see numori-notes for the original.

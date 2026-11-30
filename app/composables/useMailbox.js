@@ -14,7 +14,12 @@ import { parseViewKey, queryView, setSeen, smartCounts, viewKey } from '~/utils/
 /** Rows loaded per page of the message list. */
 const PAGE_SIZE = 200
 
-export const useMailbox = () => {
+/**
+ * @param {object} [options]
+ * @param {(ids: string[], change: { add?: string[], remove?: string[] }) => Promise<void>} [options.writeFlags]
+ *   Carries a local flag change to the server.
+ */
+export const useMailbox = ({ writeFlags = async () => {} } = {}) => {
   const { t } = useI18n()
 
   // ── Accounts and folders ──
@@ -125,8 +130,9 @@ export const useMailbox = () => {
   )
 
   /**
-   * Open a message. Marks it read locally; the action queue (Task 8) carries
-   * the change to the server.
+   * Open a message. Marks it read locally at once, then on the server. If the
+   * server write fails the next sync shows the server's state again, which is
+   * the honest outcome; the action queue makes this survive being offline.
    *
    * @param {string | null} id
    */
@@ -136,6 +142,7 @@ export const useMailbox = () => {
     if (!message?.unread) return
     if (view.value.type === 'smart' && view.value.id === 'unread') kept.value = [...kept.value, id]
     await setSeen(db, [id], true)
+    writeFlags([id], { add: ['\\Seen'] }).catch((err) => console.warn('[mailbox] mark read', err))
   }
 
   const selectView = (next) => {

@@ -27,5 +27,25 @@ Notable changes to Numori Mail. The format follows
   you leave the view, rather than vanishing from under the reader.
 - Sample mailboxes for development (two accounts, about 1,100 messages, all at
   reserved `example.*` domains), behind a button shown only in `npm run dev`.
+- **The MailTransport contract** (`app/mail/transport.js`): one interface for
+  every protocol and platform, exchanging raw RFC 822 bytes, with typed errors
+  (`app/mail/errors.js`) and a shared contract test suite that every transport
+  must pass.
+- **Sync engine.** One runner per account: folder list, inbox first, then the
+  rest; new mail by UID, flag changes by mod-sequence (or by comparing, on
+  servers without CONDSTORE); messages expunged elsewhere removed; a full reset
+  when UIDVALIDITY changes. New mail arrives over IDLE. Dropped connections
+  reconnect with backoff, and immediately when the device comes back online;
+  a wrong password stops and says so instead of retrying.
+- Message bodies download when a message is opened, with a retry if that fails.
+  Opening a message marks it read on the server as well as locally.
+- Each account shows whether it is syncing, waiting to reconnect, or needs
+  attention, beside its name in the sidebar.
+- **Message builder** (`app/mail/mime/build.js`): RFC 5322 messages with
+  encoded non-ASCII headers, quoted-printable text, HTML alternatives and
+  attachments, in plain JavaScript so it runs on every platform.
+- Sample mailboxes now run on mock mail servers that persist between reloads,
+  and are synced by the real engine. "Simulate new mail" (development only)
+  delivers a message that arrives over IDLE.
 - Development services: PostgreSQL for the account API and a Stalwart mail
   server (IMAP, POP3, SMTP, JMAP) for local testing.
