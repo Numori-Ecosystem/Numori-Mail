@@ -1,0 +1,87 @@
+{
+  "name": "numori-mail",
+  "type": "module",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Free, open-source email client for the mailbox you already have. IMAP, SMTP, POP3, JMAP and on-premises Exchange, with your accounts synced across devices end-to-end encrypted.",
+  "author": {
+    "name": "Erik Bjerke",
+    "email": "contact@erikbjerke.com",
+    "url": "https://erikbjerke.com"
+  },
+  "contributors": [
+    {
+      "name": "Yaiza Wadhwani Valderas",
+      "email": "yaizawv@proton.me"
+    },
+    {
+      "name": "TheProcedural Software Ltd",
+      "email": "contact@theprocedural.com",
+      "url": "https://theprocedural.com"
+    }
+  ],
+  "license": "AGPL-3.0",
+  "homepage": "https://github.com/Numori-Ecosystem/Numori-Mail",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:Numori-Ecosystem/Numori-Mail.git"
+  },
+  "keywords": [
+    "email",
+    "mail-client",
+    "imap",
+    "smtp",
+    "jmap",
+    "open-source",
+    "privacy",
+    "vue",
+    "nuxt"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev --host 0.0.0.0",
+    "dev:db": "docker compose -f docker-compose.dev.yml up -d",
+    "dev:db:stop": "docker compose -f docker-compose.dev.yml down",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepare": "husky"
+  },
+  "dependencies": {
+    "@nuxt/fonts": "^0.14.0",
+    "@nuxt/icon": "^2.4.1",
+    "@nuxtjs/color-mode": "^4.0.1",
+    "@nuxtjs/i18n": "^10.6.0",
+    "@vueuse/core": "^14.4.0",
+    "@vueuse/nuxt": "^14.4.0",
+    "dexie": "^4.4.4",
+    "numori-ui": "^0.5.0",
+    "nuxt": "^4.5.1",
+    "tailwind-merge": "^3.6.0",
+    "vue": "^3.5.40",
+    "vue-router": "^5.2.0"
+  },
+  "devDependencies": {
+    "@iconify-json/mdi": "^1.2.3",
+    "@nuxt/eslint": "^1.16.0",
+    "@tailwindcss/typography": "^0.5.20",
+    "@tailwindcss/vite": "^4.3.3",
+    "eslint": "^10.8.0",
+    "fake-indexeddb": "^6.2.5",
+    "husky": "^9.1.7",
+    "jsdom": "^30.0.1",
+    "lint-staged": "^17.3.0",
+    "prettier": "^3.9.6",
+    "tailwindcss": "^4.3.3",
+    "vitest": "^4.1.10"
+  }
+}

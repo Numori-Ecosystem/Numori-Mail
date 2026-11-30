@@ -1,0 +1,51 @@
+# Development services.
+#
+#   postgres  — the Numori account API's database (port 5433, so it can run
+#               alongside numori-notes' development database on 5432).
+#   stalwart  — a real mail server speaking IMAP, POP3, SMTP and JMAP, used by
+#               the transport contract tests and for trying the app locally.
+#               Ports are offset by 10000 so they never clash with a mail
+#               server on the host. The admin UI is on http://localhost:18080;
+#               the generated admin password is printed in its first-run log:
+#                 docker logs numori-mail-stalwart-dev
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: numori-mail-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-db}
+      POSTGRES_USER: ${POSTGRES_USER:-user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - '5433:5432'
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-user} -d ${POSTGRES_DB:-db}']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  stalwart:
+    image: stalwartlabs/stalwart:latest
+    container_name: numori-mail-stalwart-dev
+    restart: unless-stopped
+    ports:
+      - '10025:25' # SMTP (relay)
+      - '10587:587' # SMTP submission (STARTTLS)
+      - '10465:465' # SMTP submission (implicit TLS)
+      - '10143:143' # IMAP (STARTTLS)
+      - '10993:993' # IMAP (implicit TLS)
+      - '10110:110' # POP3 (STARTTLS)
+      - '10995:995' # POP3 (implicit TLS)
+      - '18080:8080' # HTTP: JMAP and the admin UI
+    volumes:
+      - stalwart_dev_data:/opt/stalwart
+
+volumes:
+  postgres_dev_data:
+    driver: local
+  stalwart_dev_data:
+    driver: local

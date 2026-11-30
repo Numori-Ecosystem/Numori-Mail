@@ -1,0 +1,17 @@
+{
+  "app": {
+    "name": "Numori Mail"
+  },
+  "nav": {
+    "openMenu": "Open navigation",
+    "skipToContent": "Skip to content",
+    "mailboxes": "Mailboxes",
+    "allInboxes": "All inboxes"
+  },
+  "empty": {
+    "noAccounts": {
+      "title": "No accounts yet",
+      "description": "Add the mailbox you already have. Numori Mail talks to it directly from this device."
+    }
+  }
+}

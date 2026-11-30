@@ -1,0 +1,45 @@
+/**
+ * Numori Mail — global stylesheet (Tailwind CSS v4 entry).
+ *
+ * Tailwind 4 is loaded as a Vite plugin (see nuxt.config.ts), so this file is
+ * the single CSS entry point. The design tokens and the class-based `dark`
+ * variant come from numori-ui.
+ */
+@import 'tailwindcss';
+@import 'numori-ui/css';
+@plugin '@tailwindcss/typography';
+
+/*
+ * Scan Numori UI's own component sources so Tailwind generates every utility
+ * they use. Tailwind excludes `node_modules` from automatic detection, so the
+ * `@source` declarations that `numori-ui/css` ships never fire on their own.
+ * The path is relative to this file: three levels up from app/assets/css/ is
+ * the project root. With `npm link numori-ui` it resolves through the symlink.
+ */
+@source "../../../node_modules/numori-ui/src/components/**/*.vue";
+@source "../../../node_modules/numori-ui/src/icons/**/*.vue";
+
+@layer base {
+  /*
+   * Tailwind v4 defaults bare `border` / `divide` to `currentColor`. Numori
+   * templates are written against the warm neutral, as in numori-notes.
+   */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+
+  /* Tailwind v4's Preflight no longer gives buttons a pointer cursor. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  /* Visible focus for keyboard users only. */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary-500 dark:outline-primary-400;
+  }
+}

@@ -1,0 +1,11 @@
+node_modules
+.nuxt
+.output
+dist
+dist-electron
+android
+ios
+native/**/target
+*.min.js
+package-lock.json
+*.vue

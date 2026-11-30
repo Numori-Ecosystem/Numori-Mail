@@ -1,0 +1,187 @@
+import tailwindcss from '@tailwindcss/vite'
+
+// https://nuxt.com/docs/api/configuration/nuxt-config
+//
+// Mirrors numori-notes' configuration, laid out in the Nuxt 4 `app/` directory
+// structure that new Numori projects use. The client is a pure SPA: it runs
+// inside Electron and Capacitor, and talks to mail servers from the device. The
+// Nitro server in this repository only hosts the optional Numori account API
+// (sign-in and encrypted account sync) and never sees mail.
+export default defineNuxtConfig({
+  compatibilityDate: '2025-07-15',
+  devtools: { enabled: false },
+
+  // Workaround for https://github.com/nuxt/nuxt/issues/34812
+  // Remove the @nuxt/nitro-server duplicate useAppConfig auto-import
+  // (safe to remove once the upstream fix lands)
+  hooks: {
+    'nitro:config'(nitroConfig) {
+      const imports = nitroConfig.imports
+      if (imports && typeof imports === 'object' && 'imports' in imports && imports.imports) {
+        imports.imports = imports.imports.filter(
+          (i) =>
+            !(
+              (i as { name?: string })?.name === 'useAppConfig' &&
+              String((i as { from?: string })?.from || '').includes('nitro-server')
+            ),
+        )
+      }
+    },
+  },
+
+  app: {
+    head: {
+      title: 'Numori Mail — an email client that is only an email client',
+      htmlAttrs: { lang: 'en' },
+      meta: [
+        {
+          name: 'viewport',
+          content:
+            'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover',
+        },
+        {
+          name: 'description',
+          content:
+            'Free, open-source email client for the mailbox you already have. No AI, no tracking, and your accounts synced across devices with end-to-end encryption.',
+        },
+        { name: 'application-name', content: 'Numori Mail' },
+        { name: 'theme-color', content: '#ffffff' },
+      ],
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
+      ],
+    },
+  },
+
+  modules: [
+    '@vueuse/nuxt',
+    '@nuxt/icon',
+    '@nuxt/fonts',
+    '@nuxt/eslint',
+    '@nuxtjs/i18n',
+    '@nuxtjs/color-mode',
+    'numori-ui/nuxt',
+  ],
+
+  // Tailwind 4 is wired as a Vite plugin below (not the Nuxt Tailwind module),
+  // so numori-ui's own `tailwind` option stays off and we own the CSS entry.
+  css: ['~/assets/css/main.css'],
+
+  numoriUi: {
+    prefix: 'Ui',
+    // Delegate icon rendering to @nuxt/icon: the app bundles its full MDI set
+    // locally for offline use, so UiIcon renders through the same pipeline
+    // rather than numori-ui's small built-in subset.
+    icons: {
+      component: 'Icon',
+    },
+  },
+
+  icon: {
+    // Bundle every icon into the app — no network requests at runtime. A mail
+    // client that phones an icon API would leak the user's IP on every launch.
+    provider: 'server',
+    serverBundle: 'local',
+    clientBundle: {
+      scan: true,
+      includeCustomCollections: true,
+      // Every MDI icon the app (and numori-ui's own components) uses, listed
+      // explicitly so it is embedded even when the scanner misses a dynamic name.
+      icons: [
+        'mdi:account',
+        'mdi:account-circle-outline',
+        'mdi:alert-circle-outline',
+        'mdi:archive-outline',
+        'mdi:check',
+        'mdi:check-circle',
+        'mdi:chevron-down',
+        'mdi:chevron-left',
+        'mdi:chevron-right',
+        'mdi:close',
+        'mdi:cog-outline',
+        'mdi:content-copy',
+        'mdi:delete-outline',
+        'mdi:email-outline',
+        'mdi:email-open-outline',
+        'mdi:file-document-outline',
+        'mdi:flag-outline',
+        'mdi:folder-outline',
+        'mdi:inbox',
+        'mdi:inbox-multiple-outline',
+        'mdi:inbox-outline',
+        'mdi:loading',
+        'mdi:magnify',
+        'mdi:menu',
+        'mdi:minus-circle-outline',
+        'mdi:pencil-outline',
+        'mdi:plus',
+        'mdi:send-outline',
+        'mdi:star-outline',
+        'mdi:sync',
+        'mdi:weather-night',
+        'mdi:weather-sunny',
+        'mdi:wifi-off',
+      ],
+    },
+  },
+
+  colorMode: {
+    classSuffix: '',
+    preference: 'system',
+    fallback: 'light',
+  },
+
+  i18n: {
+    defaultLocale: 'en-GB',
+    strategy: 'no_prefix',
+    detectBrowserLanguage: {
+      useCookie: true,
+      cookieKey: 'i18n_redirected',
+      redirectOn: 'root',
+    },
+    locales: [
+      {
+        code: 'en-GB',
+        language: 'en-GB',
+        name: 'English (UK)',
+        dir: 'ltr',
+        file: 'en-GB.json',
+      },
+    ],
+  },
+
+  nitro: {
+    prerender: {
+      routes: ['/'],
+    },
+  },
+
+  runtimeConfig: {
+    appVersion: process.env.npm_package_version || '0.0.0',
+    public: {
+      // Baked at build time — logged on boot so you can confirm which build is
+      // actually live.
+      buildTime: new Date().toISOString(),
+      // Base URL of the Numori account API. Empty in development (same origin);
+      // REQUIRED for Electron and Capacitor builds, whose app:// and capacitor://
+      // origins have no server behind them.
+      apiBase: process.env.NUXT_PUBLIC_API_BASE || '',
+    },
+  },
+
+  vite: {
+    plugins: [tailwindcss()],
+    optimizeDeps: {
+      include: ['dexie', 'tailwind-merge'],
+    },
+    define: {
+      __APP_VERSION__: JSON.stringify(process.env.npm_package_version || '0.0.0'),
+    },
+    build: {
+      sourcemap: false,
+    },
+  },
+
+  ssr: false, // Pure client-side SPA
+})
