@@ -13,8 +13,10 @@
  * `auth`:
  *   'password'     — the normal account password works;
  *   'appPassword'  — the provider requires an app password (a guide is shown);
- *   'oauth'        — only the provider's own sign-in works (planned, see the
- *                    `oauth` field; Google sign-in is for paid plans);
+ *   'oauth'        — only the provider's own sign-in works (the `oauth`
+ *                    field says which; electron/mail/oauth). A provider with
+ *                    another `auth` and an `oauth` field offers both, as Gmail
+ *                    does (Google sign-in is on the paid plan);
  *   'bridge'       — mail is reached through the provider's local bridge app;
  *   'unsupported'  — the provider offers no standard access at all.
  *

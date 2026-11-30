@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     probeCertificate: (server) => ipcRenderer.invoke('mail:probeCertificate', server),
     discover: (email) => ipcRenderer.invoke('mail:discover', email),
     autodiscover: (request) => ipcRenderer.invoke('mail:autodiscover', request),
+    oauthProviders: () => ipcRenderer.invoke('mail:oauthProviders'),
+    oauthSignIn: (request) => ipcRenderer.invoke('mail:oauthSignIn', request),
     test: (config) => ipcRenderer.invoke('mail:test', config),
     onEvent: (callback) => {
       const listener = (_event, payload) => callback(payload)

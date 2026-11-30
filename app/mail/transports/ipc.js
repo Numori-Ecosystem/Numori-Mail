@@ -20,6 +20,7 @@ function routerFor(bridge) {
       if (!handlers) return
       if (payload.type === 'idle') handlers.idle(payload.idleId, payload.event)
       else if (payload.type === 'close') handlers.close(payload.error)
+      else if (payload.type === 'credentials') handlers.credentials?.(payload.auth)
     })
     routes.set(bridge, sessions)
   }
@@ -52,7 +53,11 @@ function configOf(account) {
     outgoing: server(account.outgoing),
     auth:
       account.auth?.method === 'oauth2'
-        ? { method: 'oauth2', accessToken: account.auth.accessToken }
+        ? {
+            method: 'oauth2',
+            provider: account.auth.provider,
+            refreshToken: account.auth.refreshToken,
+          }
         : { method: 'password', password: account.auth?.password ?? '' },
   }
 }
@@ -60,9 +65,12 @@ function configOf(account) {
 /**
  * @param {{ open: Function, call: Function, idle: Function, unidle: Function, close: Function, onEvent: Function }} bridge
  * @param {object} account
+ * @param {object} [options]
+ * @param {(auth: object) => void} [options.onCredentials] The provider rotated the
+ *   account's refresh token: store the new one.
  * @returns {import('../transport.js').MailTransport}
  */
-export function createIpcTransport(bridge, account) {
+export function createIpcTransport(bridge, account, { onCredentials } = {}) {
   const sessions = routerFor(bridge)
   let sessionId = null
   const idleHandlers = new Map()
@@ -101,6 +109,7 @@ export function createIpcTransport(bridge, account) {
             )
             for (const cb of [...closeHandlers]) cb(mailError)
           },
+          credentials: (auth) => onCredentials?.(auth),
         })
       }
       const { capabilities: remote } = await call('connect')

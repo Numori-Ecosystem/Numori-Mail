@@ -276,6 +276,28 @@ Notable changes to Numori Mail. The format follows
 - The contract suite allows a transport whose downloaded MIME is rewritten by
   the server (`capabilities.exactRaw: false`), and its send test now sends
   from the account's own address to the recipient it checks.
+- **Signing in with Microsoft and Google** (desktop). Outlook.com and
+  Microsoft 365 accounts sign in on Microsoft's page, in the browser; Gmail
+  can sign in with Google on the paid plan (Google charges Numori a yearly
+  security assessment for it; we aim to make it free), and with an app
+  password on every plan. The setup says which applies and why.
+- OAuth as RFC 8252 asks of a desktop app: the authorization code flow with
+  PKCE, the system browser, a one-time loopback listener that checks
+  `state`, five minutes to finish. Only the refresh token is stored with the
+  account (and synced encrypted); access tokens are made in the main process
+  when a connection opens, refreshed before they expire, renewed once if the
+  server refuses one, and shared by the account's sessions. A refresh token
+  the provider rotates is stored without restarting the account.
+- IMAP and SMTP sign in with the token (XOAUTH2/OAUTHBEARER). A refresh
+  token that stops working is "Sign-in has expired"; Settings → Accounts has
+  Sign in again.
+- The OAuth client IDs come from the environment, baked into desktop builds
+  by `scripts/oauth-config.mjs`; a build without them does not offer that
+  sign-in.
+- `NUMORI_DEV_OAUTH=stalwart` signs in `example.org` addresses through the
+  development Stalwart's own OAuth server, which the OAuth tests and the
+  end-to-end check use: Stalwart's real sign-in and consent pages, its token
+  endpoint, and IMAP and SMTP accepting its tokens.
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail

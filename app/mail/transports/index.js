@@ -17,6 +17,7 @@
 import { MailError, MAIL_ERROR_CODES as E } from '../errors.js'
 import { createSampleTransport } from './samples.js'
 import { createIpcTransport } from './ipc.js'
+import { storeCredentials } from '../credentials.js'
 
 /** Protocol → async (account) => MailTransport | null. Platforms register here. */
 const factories = new Map()
@@ -29,7 +30,11 @@ factories.set('mock', createSampleTransport)
 const electronMail = typeof window !== 'undefined' ? window.electronAPI?.mail : null
 if (electronMail) {
   for (const protocol of ['imap', 'pop3', 'jmap', 'ews'])
-    factories.set(protocol, async (account) => createIpcTransport(electronMail, account))
+    factories.set(protocol, async (account) =>
+      createIpcTransport(electronMail, account, {
+        onCredentials: (auth) => storeCredentials(account.id, auth),
+      }),
+    )
 }
 
 /** The platform's mail bridge, for things beyond transports (certificate probes). */

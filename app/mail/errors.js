@@ -38,6 +38,8 @@ export const MAIL_ERROR_CODES = {
   SERVER_ERROR: 'SERVER_ERROR',
   /** Our own bug, or a response we could not understand. */
   PROTOCOL_ERROR: 'PROTOCOL_ERROR',
+  /** The user stopped a sign-in (closed the browser page, or declined). */
+  CANCELLED: 'CANCELLED',
 }
 
 const RETRYABLE = new Set([

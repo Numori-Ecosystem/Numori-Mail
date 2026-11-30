@@ -310,13 +310,20 @@ export function createSyncEngine({
     }
   }
 
-  /** Stable fingerprint of what a runner depends on. */
+  /**
+   * Stable fingerprint of what a runner depends on. A refresh token the
+   * provider rotated is left out: the running session already uses the new
+   * one, and storing it must not restart the account. A new sign-in bumps
+   * `updatedAt`.
+   */
   const fingerprint = (account) =>
     JSON.stringify([
       account.protocol,
       account.incoming,
       account.outgoing,
-      account.auth,
+      account.auth?.method === 'oauth2'
+        ? { method: 'oauth2', provider: account.auth.provider }
+        : account.auth,
       account.updatedAt,
     ])
   const prints = new Map()

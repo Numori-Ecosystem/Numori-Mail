@@ -72,9 +72,33 @@ const preferEws = (found) => !!found?.exchange && !found.incoming && !found.jmap
 /** Microsoft's own hosts, where EWS is switched off. */
 export const isExchangeOnline = (url) =>
   /(^|\.)(office365\.com|outlook\.com|office\.com)$/i.test(jmapEndpoint(url)?.host ?? '')
+/**
+ * Whether a provider's own sign-in can be used: 'ready', 'unavailable' (not
+ * in this build), or for Google 'paid' / 'paidSignedOut': Google sign-in is
+ * part of the paid plan, because Google charges Numori a yearly security
+ * assessment for it. The plan's entitlements come from the Numori server.
+ *
+ * @param {{ provider: string | null, available: string[], entitlements: Record<string, boolean>, signedIn: boolean }} state
+ * @returns {null | 'ready' | 'unavailable' | 'paid' | 'paidSignedOut'}
+ */
+export function oauthStatusFor({ provider, available, entitlements, signedIn }) {
+  if (!provider) return null
+  if (!available.includes(provider)) return 'unavailable'
+  if (provider === 'google' && !entitlements?.googleOAuth)
+    return signedIn ? 'paid' : 'paidSignedOut'
+  return 'ready'
+}
+
 export const useAccountSetup = () => {
   const bridge = platformMail()
   const available = !!bridge?.discover
+  const { entitlements, isSignedIn } = useAuth()
+  /** Providers this build can sign in with (ids), from the platform. */
+  const oauthProviders = ref([])
+  bridge
+    ?.oauthProviders?.()
+    .then((r) => (oauthProviders.value = r?.ok ? r.value.map((p) => p.id) : []))
+    .catch(() => {})
 
   const state = reactive({
     step: 'email',
@@ -87,6 +111,10 @@ export const useAccountSetup = () => {
     provider: null,
     incoming: blankServer('incoming'),
     outgoing: blankServer('outgoing'),
+    /** Credentials from signing in with the provider, instead of a password. */
+    oauth: null,
+    /** The address the provider signed in, when it was not the one given. */
+    oauthEmail: '',
     /** Per-server results of the last test: { ok, error }. */
     test: { incoming: null, outgoing: null },
     /** Certificates waiting for the user's decision. */
@@ -110,6 +138,8 @@ export const useAccountSetup = () => {
       provider: null,
       incoming: blankServer('incoming'),
       outgoing: blankServer('outgoing'),
+      oauth: null,
+      oauthEmail: '',
       test: { incoming: null, outgoing: null },
       certificates: [],
       returnTo: 'password',
@@ -145,6 +175,7 @@ export const useAccountSetup = () => {
     const found = response.ok ? response.value : null
     state.discovery = found
     state.provider = found?.provider ?? null
+    state.oauth = null
     state.protocol = found?.protocol ?? 'imap'
     const fill = (kind, server) => {
       state[kind] = server
@@ -160,6 +191,51 @@ export const useAccountSetup = () => {
     state.accountName = state.provider?.name ?? parts.value.domain
     state.step =
       isHttp.value || (found?.incoming && found?.outgoing) || state.provider ? 'password' : 'manual'
+  }
+
+  /** The provider's own sign-in, if it has one: 'google', 'microsoft', … */
+  const oauthId = computed(() => state.provider?.oauth ?? null)
+
+  /** Whether that sign-in can be used here (oauthStatusFor). */
+  const oauthStatus = computed(() =>
+    oauthStatusFor({
+      provider: oauthId.value,
+      available: oauthProviders.value,
+      entitlements: entitlements.value,
+      signedIn: isSignedIn.value,
+    }),
+  )
+
+  /** Sign in on the provider's page, in the browser; then test as with a password. */
+  async function signInWithProvider() {
+    state.error = ''
+    if (oauthStatus.value !== 'ready') return
+    const from = state.step
+    state.step = 'oauth'
+    const response = await bridge
+      .oauthSignIn({ provider: oauthId.value, email: parts.value.email })
+      .catch((error) => ({ ok: false, error }))
+    // Cancelled from here while the browser was open: drop the late answer.
+    if (state.step !== 'oauth') return
+    if (!response.ok) {
+      state.error =
+        response.error?.code === 'CANCELLED'
+          ? 'oauthCancelled'
+          : (response.error?.code ?? 'generic')
+      state.step = from
+      return
+    }
+    const { auth, email } = response.value
+    if (email && email !== parts.value.email) {
+      state.error = 'oauthOtherAccount'
+      state.oauthEmail = email
+      state.step = from
+      return
+    }
+    state.oauth = auth
+    state.password = ''
+    state.step = from
+    await signIn()
   }
 
   /** The provider can be used with a password (normal, app password or bridge). */
@@ -208,16 +284,19 @@ export const useAccountSetup = () => {
     return { incoming: clean(state.incoming), outgoing: clean(state.outgoing) }
   }
 
+  const credentials = () =>
+    state.oauth ? { ...toRaw(state.oauth) } : { method: 'password', password: state.password }
+
   const config = () => ({
     protocol: state.protocol,
     ...servers(),
-    auth: { method: 'password', password: state.password },
+    auth: credentials(),
   })
 
   /** Sign in to both servers. */
   async function signIn() {
     state.error = ''
-    if (!state.password) {
+    if (!state.password && !state.oauth) {
       state.error = 'noPassword'
       return
     }
@@ -266,6 +345,8 @@ export const useAccountSetup = () => {
       return
     }
     state.test = response.value
+    // The provider rotated the refresh token during the test.
+    if (response.value.credentials && state.oauth) state.oauth = response.value.credentials
     const { incoming, outgoing } = response.value
     if (incoming.ok && outgoing.ok) {
       state.step = 'done'
@@ -358,7 +439,7 @@ export const useAccountSetup = () => {
       protocol: state.protocol,
       providerId: state.provider?.id ?? null,
       ...servers(),
-      auth: { method: 'password', password: state.password },
+      auth: credentials(),
       identities: [
         { id: crypto.randomUUID(), name: state.name.trim(), email: p.email, signature: '' },
       ],
@@ -383,6 +464,13 @@ export const useAccountSetup = () => {
     state,
     parts,
     canUsePassword,
+    oauthId,
+    oauthStatus,
+    signInWithProvider,
+    /** Stop waiting for the browser (the sign-in there simply lapses). */
+    cancelProviderSignIn: () => {
+      if (state.step === 'oauth') state.step = 'password'
+    },
     isJmap,
     isEws,
     isHttp,

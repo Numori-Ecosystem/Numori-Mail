@@ -51,7 +51,7 @@
     "dev:exchange": "docker compose -f docker-compose.exchange.yml up -d --build",
     "dev:exchange:stop": "docker compose -f docker-compose.exchange.yml down",
     "generate": "nuxt generate",
-    "build:desktop": "nuxt generate && electron-builder --config electron-builder.config.js",
+    "build:desktop": "nuxt generate && node scripts/oauth-config.mjs && electron-builder --config electron-builder.config.js",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "lint": "eslint . --max-warnings 0",

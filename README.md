@@ -34,8 +34,31 @@ protocols need, so a web version would require our servers to relay your mail.
 | Exchange (EWS)      | Desktop, for on-premises Exchange Server. Phones next.           |
 | Exchange ActiveSync | Not yet — it needs a Microsoft licence. We plan to add it later. |
 
-Microsoft 365 and Outlook.com accounts connect over IMAP and SMTP with OAuth
-(planned). Microsoft blocks EWS in Exchange Online from 1 October 2026.
+Microsoft 365 and Outlook.com accounts connect over IMAP and SMTP with
+Microsoft sign-in (OAuth). Microsoft switched EWS off in Exchange Online on
+1 October 2026.
+
+### Signing in with Google or Microsoft
+
+Accounts at Microsoft (Outlook.com, Microsoft 365) sign in on Microsoft's own
+page, in the browser; Gmail can too. The app uses the authorization code flow
+with PKCE and a one-time loopback redirect (RFC 8252), keeps only the refresh
+token with the account (encrypted when synced to other devices), and makes
+access tokens in memory when it connects.
+
+Google sign-in is on the paid plan only: Google requires a yearly security
+assessment (CASA) of apps that read Gmail this way, which Numori pays for. We
+aim to make it free as well. Gmail works on every plan with an app password.
+
+The OAuth client IDs are Numori's, registered with Google and Microsoft. They
+are read from `NUMORI_GOOGLE_CLIENT_ID`, `NUMORI_GOOGLE_CLIENT_SECRET` and
+`NUMORI_MICROSOFT_CLIENT_ID` in the environment Electron starts in, and baked
+into the desktop build by `npm run build:desktop`. A build without them does
+not offer that sign-in. Forks register their own.
+
+To try the whole flow without either, start the app with
+`NUMORI_DEV_OAUTH=stalwart`: addresses at `example.org` then sign in through
+the development Stalwart's own OAuth server, on its sign-in page.
 
 POP3 reaches only the inbox, so a POP3 account has one folder; read and
 flagged marks are kept on the device (the server has nowhere to store them),

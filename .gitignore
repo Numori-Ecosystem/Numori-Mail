@@ -28,3 +28,6 @@ logs
 .env
 .env.*
 !.env.example
+
+# OAuth client IDs written at build time (scripts/oauth-config.mjs)
+electron/oauth-clients.json

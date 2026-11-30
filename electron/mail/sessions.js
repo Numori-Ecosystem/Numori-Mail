@@ -136,9 +136,21 @@ export function sanitiseConfig(config) {
   const { protocol, incoming, outgoing, auth } = config
   if (typeof protocol !== 'string') return null
   if (!auth || (auth.method !== 'password' && auth.method !== 'oauth2')) return null
+  // OAuth: the provider and the refresh token; access tokens are made here
+  // (oauth/tokens.js). IMAP and SMTP only, which is where providers offer it.
+  if (
+    auth.method === 'oauth2' &&
+    (protocol !== 'imap' ||
+      typeof auth.provider !== 'string' ||
+      !/^[a-z]{2,20}$/.test(auth.provider) ||
+      typeof auth.refreshToken !== 'string' ||
+      !auth.refreshToken ||
+      auth.refreshToken.length > 8192)
+  )
+    return null
   const cleanAuth =
     auth.method === 'oauth2'
-      ? { method: 'oauth2', accessToken: String(auth.accessToken ?? '') }
+      ? { method: 'oauth2', provider: auth.provider, refreshToken: auth.refreshToken }
       : { method: 'password', password: String(auth.password ?? '') }
   if (Object.hasOwn(HTTP_PROTOCOLS, protocol)) {
     const server = httpServer(incoming, HTTP_PROTOCOLS[protocol])
@@ -157,6 +169,29 @@ export function sanitiseConfig(config) {
   return { protocol, incoming: pick(incoming), outgoing: pick(outgoing), auth: cleanAuth }
 }
 
+/**
+ * The config a transport gets: for OAuth, `auth.token()` in place of the
+ * refresh token, giving a valid access token (renewed on request).
+ *
+ * @param {object} config From sanitiseConfig.
+ * @param {ReturnType<import('./oauth/tokens.js').createTokenStore> | undefined} tokens
+ * @param {(refreshToken: string) => void} [onRotate]
+ */
+export function withTokens(config, tokens, onRotate) {
+  if (config.auth.method !== 'oauth2') return config
+  if (!tokens) throw new MailError(E.UNSUPPORTED, 'Sign-in with a provider is not available')
+  const { provider, refreshToken } = config.auth
+  return {
+    ...config,
+    auth: {
+      method: 'oauth2',
+      provider,
+      token: ({ renew = false } = {}) =>
+        tokens.accessToken(provider, refreshToken, { onRotate, renew }),
+    },
+  }
+}
+
 const serialise = (error) => {
   const e = error instanceof MailError ? error : toMailError(error)
   return { code: e.code, message: e.message, details: e.details ?? {} }
@@ -168,8 +203,10 @@ const serialise = (error) => {
  *   Protocol → transport factory.
  * @param {(ownerId: number | string, payload: object) => void} options.emit
  *   Deliver an event to the renderer that owns a session.
+ * @param {ReturnType<import('./oauth/tokens.js').createTokenStore>} [options.tokens]
+ *   Access tokens for OAuth accounts.
  */
-export function createMailSessions({ factories, emit }) {
+export function createMailSessions({ factories, emit, tokens }) {
   /** id → { owner, transport, idles: Map<idleId, stop>, unsubscribe } */
   const sessions = new Map()
 
@@ -197,8 +234,17 @@ export function createMailSessions({ factories, emit }) {
           ? factories[config.protocol]
           : null
         if (!factory) throw new MailError(E.UNSUPPORTED, `No ${config.protocol} support`)
-        const transport = factory(config)
         const id = randomUUID()
+        // A rotated refresh token goes back to the app, which stores it.
+        const transport = factory(
+          withTokens(config, tokens, (refreshToken) =>
+            emit(owner, {
+              sessionId: id,
+              type: 'credentials',
+              auth: { method: 'oauth2', provider: config.auth.provider, refreshToken },
+            }),
+          ),
+        )
         const unsubscribe = transport.onClose((error) =>
           emit(owner, { sessionId: id, type: 'close', error: serialise(error) }),
         )

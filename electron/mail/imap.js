@@ -55,15 +55,12 @@ const FETCH_BATCH = 200
  * @typedef {object} ImapAccountConfig
  * @property {ServerConfig} incoming
  * @property {ServerConfig} outgoing
- * @property {{ method: 'password', password: string } | { method: 'oauth2', accessToken: string }} auth
+ * @property {{ method: 'password', password: string } | { method: 'oauth2', token: (options?: { renew?: boolean }) => Promise<string> }} auth
+ *   OAuth accounts get a fresh access token for each new connection.
  */
 
-/** imapflow connection options for a server. */
-function imapOptions(server, auth, extra = {}) {
-  const credentials =
-    auth.method === 'oauth2'
-      ? { user: server.username, accessToken: auth.accessToken }
-      : { user: server.username, pass: auth.password }
+/** imapflow connection options for a server; `credentials` is imapflow's `auth`. */
+function imapOptions(server, credentials, extra = {}) {
   return {
     host: server.host,
     port: server.port,
@@ -159,6 +156,30 @@ export function createImapTransport(config) {
   /** path → { client, listeners: Set } */
   const watchers = new Map()
   const smtp = createSmtpSender(outgoing, auth)
+
+  /**
+   * A connected imapflow client. An OAuth access token the server refuses
+   * is renewed once (it may have been revoked early) before giving up.
+   */
+  async function openClient(extra) {
+    for (let attempt = 0; ; attempt++) {
+      const credentials =
+        auth.method === 'oauth2'
+          ? { user: incoming.username, accessToken: await auth.token({ renew: attempt > 0 }) }
+          : { user: incoming.username, pass: auth.password }
+      const next = new ImapFlow(imapOptions(incoming, credentials, extra))
+      next.on('error', () => {}) // reported through 'close' and the failed command
+      try {
+        await next.connect()
+        return next
+      } catch (error) {
+        next.close()
+        const mailError = toMailError(error)
+        if (mailError.code === E.AUTH_FAILED && auth.method === 'oauth2' && attempt === 0) continue
+        throw mailError
+      }
+    }
+  }
 
   const capabilities = {
     folders: true,
@@ -274,13 +295,7 @@ export function createImapTransport(config) {
     async connect() {
       if (client?.usable) return
       closing = false
-      const next = new ImapFlow(imapOptions(incoming, auth))
-      next.on('error', () => {}) // reported through 'close' and the failed command
-      try {
-        await next.connect()
-      } catch (error) {
-        throw toMailError(error)
-      }
+      const next = await openClient()
       next.on('close', () => {
         if (client === next) announceDrop()
       })
@@ -495,16 +510,12 @@ export function createImapTransport(config) {
     async idle(path, onEvent) {
       let watcher = watchers.get(path)
       if (!watcher) {
-        const c = new ImapFlow(
-          imapOptions(incoming, auth, {
-            disableAutoIdle: false,
-            autoIdleDelay: 500,
-            maxIdleTime: 25 * 60_000,
-          }),
-        )
-        c.on('error', () => {})
+        const c = await openClient({
+          disableAutoIdle: false,
+          autoIdleDelay: 500,
+          maxIdleTime: 25 * 60_000,
+        })
         try {
-          await c.connect()
           await c.mailboxOpen(path, { readOnly: true })
         } catch (error) {
           c.close()

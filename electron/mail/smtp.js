@@ -14,7 +14,9 @@ const IDLE_CLOSE = 60_000
 
 /**
  * @param {object} outgoing Server config (host, port, security, username, trustedCertificate).
- * @param {{ method: 'password', password: string } | { method: 'oauth2', accessToken: string }} auth
+ * @param {{ method: 'password', password: string } | { method: 'oauth2', token: (options?: { renew?: boolean }) => Promise<string> }} auth
+ *   For OAuth, nodemailer asks for a token through its provisioning callback
+ *   whenever it signs in, and again (renew) when the server refused one.
  */
 export function createSmtpSender(outgoing, auth) {
   let smtp = null
@@ -33,7 +35,7 @@ export function createSmtpSender(outgoing, auth) {
         ignoreTLS: outgoing.security === 'none',
         auth:
           auth.method === 'oauth2'
-            ? { type: 'OAuth2', user: outgoing.username, accessToken: auth.accessToken }
+            ? { type: 'OAuth2', user: outgoing.username }
             : { user: outgoing.username, pass: auth.password },
         tls: tlsOptions(outgoing),
         pool: true,
@@ -43,6 +45,14 @@ export function createSmtpSender(outgoing, auth) {
         socketTimeout: 60_000,
         logger: false,
       })
+      if (auth.method === 'oauth2') {
+        smtp.set('oauth2_provision_cb', (_user, renew, callback) => {
+          auth.token({ renew: !!renew }).then(
+            (token) => callback(null, token),
+            (error) => callback(error),
+          )
+        })
+      }
     }
     return smtp
   }

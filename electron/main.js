@@ -19,7 +19,11 @@ import dns from 'node:dns/promises'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { CSP_HEADER, buildCsp } from './csp.js'
-import { createMailSessions, sanitiseConfig } from './mail/sessions.js'
+import { createMailSessions, sanitiseConfig, withTokens } from './mail/sessions.js'
+import { oauthProviders } from './mail/oauth/providers.js'
+import { createTokenStore } from './mail/oauth/tokens.js'
+import { signIn } from './mail/oauth/flow.js'
+import { stalwartDevDiscovery, stalwartDevProvider } from './mail/oauth/dev.js'
 import { createImapTransport } from './mail/imap.js'
 import { createPop3Transport } from './mail/pop3.js'
 import { createJmapTransport } from '../app/mail/transports/jmap.js'
@@ -51,7 +55,28 @@ const FACTORIES = {
   ews: (config) => createEwsTransport(config, { http: createHttp(config.incoming) }),
 }
 
+// ── OAuth ──
+// Development only: the local Stalwart as a sign-in provider (oauth/dev.js).
+const DEV_OAUTH = !app.isPackaged && process.env.NUMORI_DEV_OAUTH === 'stalwart'
+let devProviders = {}
+let devReady = null
+const ensureDevProviders = () => {
+  if (!DEV_OAUTH) return Promise.resolve()
+  devReady ??= stalwartDevProvider()
+    .then((provider) => {
+      devProviders = { stalwart: provider }
+    })
+    .catch((error) => {
+      devReady = null
+      console.error('[oauth] development provider unavailable:', error.message)
+    })
+  return devReady
+}
+const providers = () => ({ ...oauthProviders(), ...devProviders })
+const tokens = createTokenStore({ providers })
+
 const mail = createMailSessions({
+  tokens,
   factories: FACTORIES,
   emit: (ownerId, payload) => {
     const contents = BrowserWindow.getAllWindows()
@@ -103,6 +128,11 @@ handle('mail:probeCertificate', async (_owner, server) => {
 // ── Account setup ──
 handle('mail:discover', async (_owner, email) => {
   try {
+    if (DEV_OAUTH && typeof email === 'string' && /@example\.org$/i.test(email)) {
+      await ensureDevProviders()
+      if (devProviders.stalwart)
+        return { ok: true, value: stalwartDevDiscovery(email.toLowerCase()) }
+    }
     return { ok: true, value: await discoverAccount(email) }
   } catch (error) {
     return { ok: false, error: { code: error.code ?? 'PROTOCOL_ERROR', message: error.message } }
@@ -120,9 +150,65 @@ handle('mail:test', async (_owner, rawConfig) => {
     }
   }
   try {
-    return { ok: true, value: await testAccount(config, factory) }
+    await ensureDevProviders()
+    // A refresh token rotated during the test goes back with the result.
+    let rotated = null
+    const live = withTokens(config, tokens, (refreshToken) => (rotated = refreshToken))
+    const value = await testAccount(live, factory)
+    if (rotated)
+      value.credentials = {
+        method: 'oauth2',
+        provider: config.auth.provider,
+        refreshToken: rotated,
+      }
+    return { ok: true, value }
   } catch (error) {
     return { ok: false, error: { code: error.code ?? 'PROTOCOL_ERROR', message: error.message } }
+  }
+})
+
+// Which providers this build can sign in with.
+handle('mail:oauthProviders', async () => {
+  await ensureDevProviders()
+  return { ok: true, value: Object.values(providers()).map(({ id, name }) => ({ id, name })) }
+})
+
+// Sign in with a provider in the system browser; returns the refresh token
+// to store with the account. The access token stays here (oauth/tokens.js).
+handle('mail:oauthSignIn', async (owner, request) => {
+  const { provider: id, email } = request ?? {}
+  await ensureDevProviders()
+  const provider = typeof id === 'string' && Object.hasOwn(providers(), id) ? providers()[id] : null
+  if (!provider || (email !== undefined && (typeof email !== 'string' || email.length > 320))) {
+    return { ok: false, error: { code: 'PROTOCOL_ERROR', message: 'Invalid sign-in request' } }
+  }
+  try {
+    const result = await signIn(provider, {
+      loginHint: email,
+      openBrowser: async (url) => {
+        if (!/^https:\/\//i.test(url)) throw new Error('Refusing to open a non-https sign-in page')
+        // Development: let a test drive the sign-in page instead of a browser.
+        if (DEV_OAUTH && process.env.NUMORI_DEV_OAUTH_BROWSER === 'log')
+          console.warn(`[oauth] open ${url}`)
+        else await shell.openExternal(url)
+      },
+    })
+    tokens.remember(result.refreshToken, result.accessToken, result.expiresAt)
+    // Back to the app from the browser.
+    const win = BrowserWindow.getAllWindows().find((w) => w.webContents.id === owner)
+    if (win) {
+      if (win.isMinimized()) win.restore()
+      win.focus()
+    }
+    return {
+      ok: true,
+      value: {
+        auth: { method: 'oauth2', provider: provider.id, refreshToken: result.refreshToken },
+        email: result.email,
+      },
+    }
+  } catch (error) {
+    return { ok: false, error: { code: error.code ?? 'AUTH_FAILED', message: error.message } }
   }
 })
 

@@ -135,6 +135,20 @@
           </p>
         </section>
 
+        <!-- Signed in with a provider (Microsoft, Google) -->
+        <section v-if="current.auth?.method === 'oauth2'" class="mt-8" aria-labelledby="signin-heading">
+          <h4 id="signin-heading" class="mb-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $t('settings.accounts.signInHeading') }}</h4>
+          <p class="mb-3 text-sm text-gray-500 dark:text-gray-400">{{ $t('settings.accounts.signedInWith', { provider: providerName(current) }) }}</p>
+          <UiButton variant="outline" color="gray" size="sm" :loading="reSigning" :disabled="!canReSignIn" @click="signInAgain">
+            <UiIcon name="mdi:open-in-new" class="size-4" />
+            {{ $t('settings.accounts.signInAgain') }}
+          </UiButton>
+          <p v-if="reSignError" class="mt-2 text-sm text-red-600 dark:text-red-400" role="alert">{{ reSignError }}</p>
+          <p v-else-if="reSigned" class="mt-2 flex items-center gap-1 text-sm text-success-700 dark:text-success-300" role="status">
+            <UiIcon name="mdi:check" class="size-4" aria-hidden="true" />{{ $t('settings.accounts.signedInAgain') }}
+          </p>
+        </section>
+
         <!-- Remove -->
         <UiListMenu :label="$t('settings.accounts.danger')" preset="settings" danger class="mt-8">
           <UiListMenuItem icon="mdi:account-remove-outline" :hint="$t('settings.accounts.removeHint')" danger clickable @click="confirmRemove = true">
@@ -192,6 +206,8 @@ watch(current, (now, before) => {
     newPassword.value = ''
     passwordError.value = ''
     passwordSaved.value = false
+    reSignError.value = ''
+    reSigned.value = false
   }
 })
 
@@ -269,6 +285,46 @@ async function changePassword() {
     passwordSaved.value = true
   } finally {
     testing.value = false
+  }
+}
+
+// ── Signing in again (OAuth) ──
+const reSigning = ref(false)
+const reSignError = ref('')
+const reSigned = ref(false)
+const canReSignIn = computed(() => !!bridge?.oauthSignIn)
+/** Provider id → name, from the platform ("Google", "Microsoft"). */
+const oauthNames = ref({ google: 'Google', microsoft: 'Microsoft' })
+bridge
+  ?.oauthProviders?.()
+  .then((r) => {
+    if (r?.ok) oauthNames.value = { ...oauthNames.value, ...Object.fromEntries(r.value.map((p) => [p.id, p.name])) }
+  })
+  .catch(() => {})
+const providerName = (account) => oauthNames.value[account.auth?.provider] ?? account.auth?.provider ?? ''
+
+async function signInAgain() {
+  const account = current.value
+  reSignError.value = ''
+  reSigned.value = false
+  reSigning.value = true
+  try {
+    const response = await bridge.oauthSignIn({ provider: account.auth.provider, email: account.email })
+    if (!response.ok) {
+      const code = response.error?.code
+      reSignError.value = code === 'CANCELLED' ? t('setup.errors.oauthCancelled') : t(`errors.${code}`) === `errors.${code}` ? t('errors.generic') : t(`errors.${code}`)
+      return
+    }
+    const { auth, email } = response.value
+    if (email && email !== account.email.toLowerCase()) {
+      reSignError.value = t('setup.errors.oauthOtherAccount', { email, address: account.email })
+      return
+    }
+    // A new updatedAt restarts the account's connection with the new sign-in.
+    await db.accounts.update(account.id, { auth: { ...auth }, updatedAt: Date.now() })
+    reSigned.value = true
+  } finally {
+    reSigning.value = false
   }
 }
 

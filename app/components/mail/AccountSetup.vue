@@ -28,6 +28,14 @@
         </div>
       </form>
 
+      <!-- Signing in on the provider's page -->
+      <div v-else-if="s.step === 'oauth'" class="flex flex-col items-center gap-3 py-10 text-center" role="status">
+        <UiSpinner size="lg" />
+        <p class="text-sm text-gray-700 dark:text-gray-200">{{ $t('setup.oauthWaiting', { provider: oauthName }) }}</p>
+        <p class="max-w-sm text-xs text-gray-500 dark:text-gray-400">{{ $t('setup.oauthWaitingHint') }}</p>
+        <UiButton variant="ghost" color="gray" size="sm" @click="setup.cancelProviderSignIn()">{{ $t('setup.cancel') }}</UiButton>
+      </div>
+
       <!-- Looking up / signing in -->
       <div v-else-if="s.step === 'discovering' || s.step === 'testing'" class="flex flex-col items-center gap-3 py-10 text-center" role="status">
         <UiSpinner size="lg" />
@@ -57,14 +65,23 @@
         </UiFormField>
         <UiAlert v-if="s.protocol === 'pop3'" color="blue" icon="mdi:information-outline">{{ $t('setup.pop3Note') }}</UiAlert>
 
+        <!-- The provider's own sign-in (Microsoft, Google) -->
+        <div v-if="setup.oauthId.value" class="space-y-3 rounded-xl border border-gray-200 px-4 py-3 text-sm dark:border-gray-700">
+          <p class="text-gray-700 dark:text-gray-300">{{ $t('setup.oauthIntro', { provider: oauthName }) }}</p>
+          <UiButton v-if="setup.oauthStatus.value === 'ready'" block @click="setup.signInWithProvider()">
+            <UiIcon name="mdi:open-in-new" class="size-4" />
+            {{ $t('setup.oauthSignIn', { provider: oauthName }) }}
+          </UiButton>
+          <p v-else class="text-gray-500 dark:text-gray-400">{{ $t(`setup.oauthStatus.${setup.oauthStatus.value}`, { provider: oauthName }) }}</p>
+          <p v-if="oauthError" class="text-red-600 dark:text-red-400" role="alert">{{ oauthError }}</p>
+        </div>
+        <p v-if="setup.oauthId.value && s.provider?.auth !== 'oauth'" class="text-center text-xs text-gray-500 dark:text-gray-400">{{ $t('setup.oauthOr') }}</p>
+
         <!-- What this provider needs -->
-        <UiAlert v-if="s.provider?.auth === 'oauth'" color="amber" icon="mdi:account-key-outline">
-          {{ $t(`setup.oauth.${s.provider.oauth}`, { provider: s.provider.name }) }}
-        </UiAlert>
-        <UiAlert v-else-if="s.provider?.auth === 'unsupported'" color="amber" icon="mdi:block-helper">
+        <UiAlert v-if="s.provider?.auth === 'unsupported'" color="amber" icon="mdi:block-helper">
           {{ $t('setup.unsupported', { provider: s.provider.name }) }}
         </UiAlert>
-        <template v-else>
+        <template v-else-if="s.provider?.auth !== 'oauth'">
           <div v-if="s.provider?.auth === 'appPassword'" class="rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-800/60 dark:text-gray-300">
             <p class="font-medium text-gray-900 dark:text-gray-100">{{ $t('setup.appPassword.title', { provider: s.provider.name }) }}</p>
             <ol class="mt-2 list-decimal space-y-1 pl-5">
@@ -76,7 +93,6 @@
               <UiIcon name="mdi:open-in-new" class="size-4" />
               {{ $t('setup.appPassword.open', { provider: s.provider.name }) }}
             </UiButton>
-            <p v-if="s.provider.oauth === 'google'" class="mt-3 text-xs text-gray-500 dark:text-gray-400">{{ $t('setup.googleSignIn') }}</p>
           </div>
           <UiAlert v-if="s.provider?.auth === 'bridge'" color="blue" icon="mdi:bridge">
             {{ $t('setup.bridge', { provider: s.provider.name }) }}
@@ -308,8 +324,22 @@ const passwordLabel = computed(() =>
 const ERRORS = new Set(['invalidEmail', 'alreadyAdded'])
 const emailError = computed(() => (ERRORS.has(s.error) ? t(`setup.errors.${s.error}`) : ''))
 
+/** The provider's own name for its sign-in ("Microsoft", "Google"). */
+const OAUTH_NAMES = { google: 'Google', microsoft: 'Microsoft' }
+const oauthName = computed(() => OAUTH_NAMES[setup.oauthId.value] ?? s.provider?.name ?? '')
+
+/** What went wrong with the provider's sign-in, said in its box. */
+const oauthError = computed(() => {
+  if (s.error === 'oauthCancelled') return t('setup.errors.oauthCancelled')
+  if (s.error === 'oauthOtherAccount') return t('setup.errors.oauthOtherAccount', { email: s.oauthEmail, address: s.email })
+  if (s.oauth && ['incoming', 'outgoing'].some((k) => s.test[k]?.error?.code === 'AUTH_FAILED'))
+    return t('setup.errors.oauthRefused', { provider: oauthName.value })
+  return ''
+})
+
 /** A wrong password, said next to the password field. */
 const passwordError = computed(() => {
+  if (s.oauth) return ''
   const failed = ['incoming', 'outgoing'].filter((k) => s.test[k]?.error?.code === 'AUTH_FAILED')
   if (!failed.length) return ''
   return s.provider?.auth === 'appPassword'
@@ -319,7 +349,8 @@ const passwordError = computed(() => {
 
 /** Anything else that went wrong, below the step. */
 const generalError = computed(() => {
-  if (!s.error || ERRORS.has(s.error)) return ''
+  // Sign-in problems with the provider are said in its box.
+  if (!s.error || ERRORS.has(s.error) || s.error.startsWith('oauth')) return ''
   if (s.error === 'noPassword') return t('setup.errors.noPassword')
   if (s.error === 'incomplete') return t('setup.errors.incomplete')
   if (s.error === 'ewsNotFound') return t('setup.errors.ewsNotFound')

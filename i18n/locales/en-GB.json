@@ -113,7 +113,8 @@
     "QUOTA_EXCEEDED": "The mailbox is full.",
     "SEND_REJECTED": "The server refused to send this message.",
     "SERVER_ERROR": "The mail server reported an error.",
-    "PROTOCOL_ERROR": "The mail server sent a reply Numori Mail did not understand."
+    "PROTOCOL_ERROR": "The mail server sent a reply Numori Mail did not understand.",
+    "CANCELLED": "Signing in was stopped."
   },
   "offline": {
     "banner": "You’re offline. Showing the mail saved on this device; changes are sent when you reconnect."
@@ -352,12 +353,18 @@
       "step3": "Paste it below. It replaces your normal password for this app only, and you can revoke it at any time.",
       "open": "Open {provider} settings"
     },
-    "googleSignIn": "Signing in with Google instead of an app password is coming, first on paid plans. We aim to make it free as well.",
-    "oauth": {
-      "microsoft": "{provider} only allows Microsoft sign-in, which Numori Mail will support soon. Password sign-in was switched off by Microsoft.",
-      "google": "{provider} needs Google sign-in for this account."
-    },
     "unsupported": "{provider} doesn’t let other apps read its mail, so it can’t be added.",
+    "oauthIntro": "{provider} has you sign in on its own page, in your browser. Your password goes only to {provider}; Numori Mail gets permission to read and send your mail, which you can withdraw in your {provider} account at any time.",
+    "oauthSignIn": "Sign in with {provider}",
+    "oauthOr": "or use an app password",
+    "oauthWaiting": "Finish signing in with {provider} in your browser…",
+    "oauthWaitingHint": "Numori Mail continues on its own once you’ve signed in. If the page didn’t open, check your browser.",
+    "cancel": "Cancel",
+    "oauthStatus": {
+      "unavailable": "Signing in with {provider} isn’t available in this version of Numori Mail.",
+      "paid": "Signing in with Google is part of the paid plan: Google charges Numori for a yearly security assessment of every app that uses it. We aim to make it free as well. An app password works on every plan.",
+      "paidSignedOut": "Signing in with Google is part of the paid plan: Google charges Numori for a yearly security assessment of every app that uses it. Sign in to a Numori account on the paid plan in Settings to use it. We aim to make it free as well. An app password works on every plan."
+    },
     "bridge": "{provider} works through {provider} Bridge, an app that runs on this computer. Start Bridge, sign in there, and use the password Bridge shows (not your {provider} password).",
     "enableImap": "Turn on IMAP access in your {provider} settings first, or signing in will fail.",
     "signIn": "Sign in",
@@ -414,7 +421,10 @@
       "jmapNoSending": "Signed in, but this server doesn’t let JMAP apps send mail.",
       "ewsNotFound": "No Exchange server answered for this address. Enter its EWS address, which your IT department can give you.",
       "noEws": "No Exchange Web Services answered at this address.",
-      "ews365": "This is Microsoft 365, which no longer allows Exchange Web Services. Microsoft sign-in, which these accounts need, is coming soon."
+      "ews365": "This is Microsoft 365, which no longer allows Exchange Web Services. Add the account with its address instead, and sign in with Microsoft.",
+      "oauthCancelled": "Signing in was stopped. Try again when you’re ready.",
+      "oauthOtherAccount": "You signed in as {email}. Sign in as {address} instead.",
+      "oauthRefused": "{provider} signed you in, but the mail server refused it. IMAP may be switched off for this mailbox: ask its administrator, or check the mail settings of your account."
     },
     "protocol": "Protocol",
     "incomingPop3": "Incoming mail (POP3)",
@@ -428,9 +438,9 @@
     "ewsUrl": "EWS address",
     "ewsUrlHint": "Leave it empty to find it from your email address. It usually ends in /EWS/Exchange.asmx.",
     "ewsUsernameHint": "Your email address, or DOMAIN\\username if your company uses those.",
-    "ewsHint": "Exchange keeps Outlook's folders, read marks and flags, and sends through the company server. Choose the other if signing in fails.",
+    "ewsHint": "Exchange keeps Outlook’s folders, read marks and flags, and sends through the company server. Choose the other if signing in fails.",
     "ewsAutomatic": "found from your address",
-    "ewsNote": "For an Exchange server your company runs. Microsoft 365 and Outlook.com accounts will connect with Microsoft sign-in instead (coming soon): Microsoft switched Exchange Web Services off for them."
+    "ewsNote": "For an Exchange server your company runs. Microsoft 365 and Outlook.com accounts connect with Microsoft sign-in instead: Microsoft switched Exchange Web Services off for them."
   },
   "search": {
     "label": "Search mail",
@@ -560,7 +570,11 @@
       "removeBody": "Its mail, drafts and anything not yet sent are deleted from this device. The mailbox itself, on the server, is not touched; you can add it again at any time.",
       "keep": "Keep it",
       "jmap": "JMAP",
-      "ews": "Exchange (EWS)"
+      "ews": "Exchange (EWS)",
+      "signInHeading": "Sign-in",
+      "signedInWith": "Signed in with {provider}. If the account stops connecting, sign in again.",
+      "signInAgain": "Sign in again",
+      "signedInAgain": "Signed in."
     },
     "about": {
       "description": "Numori Mail",

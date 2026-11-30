@@ -196,7 +196,8 @@ export async function ensureStarttlsListeners() {
  * would ban the address (every port, the management API included, then drops
  * the connection) or answer "too many requests". So Docker's private
  * networks, where the host's connections come from, are never banned, an
- * earlier ban is lifted, and the per-account rate limits are raised.
+ * earlier ban is lifted, the per-account rate limits are raised and the SMTP
+ * throttles switched off.
  *
  * When a ban is already in place the API is unreachable from the host, so
  * this goes through `docker exec` to the server's own loopback.
@@ -234,11 +235,22 @@ export async function ensureDevLimits() {
   const lowLimits =
     (imap?.rateLimit?.count ?? 0) < DEV_RATE.count ||
     (http?.rateLimitAuthenticated?.count ?? 0) < DEV_RATE.count
-  if (!missing.length && !blocked.length && !lowLimits) {
+  // SMTP throttles (5 connections a second per address, 25 messages an hour
+  // per sender and recipient) would fail test runs that send a lot.
+  const throttles = (result(jmapInside([['x:MtaInboundThrottle/get', {}, '0']])).list ?? []).filter(
+    (t) => t.enable,
+  )
+  if (!missing.length && !blocked.length && !lowLimits && !throttles.length) {
     console.log('✓ Development limits in place')
     return
   }
   const calls = []
+  if (throttles.length)
+    calls.push([
+      'x:MtaInboundThrottle/set',
+      { update: Object.fromEntries(throttles.map((t) => [t.id, { enable: false }])) },
+      '4',
+    ])
   if (lowLimits) {
     calls.push(['x:Imap/set', { update: { singleton: { rateLimit: DEV_RATE } } }, '2'])
     calls.push([
@@ -262,7 +274,7 @@ export async function ensureDevLimits() {
     ])
   if (blocked.length) calls.push(['x:BlockedIp/set', { destroy: blocked }, '1'])
   jmapInside(calls)
-  console.log('✓ Development limits set (no bans, high rate limits); restarting')
+  console.log('✓ Development limits set (no bans, high rate limits, no SMTP throttles); restarting')
   execSync(`docker restart ${CONTAINER}`, { stdio: 'ignore' })
   await sleep(2000)
   await waitHealthy('after setting limits')
