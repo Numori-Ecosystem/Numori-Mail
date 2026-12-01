@@ -75,4 +75,8 @@ impl MailCore {
     pub async fn test(&self, config: String) -> String {
         self.run(|s| async move { s.test(&config).await }).await
     }
+
+    pub async fn reachable(&self, server: String) -> String {
+        self.run(|s| async move { s.reachable(&server).await }).await
+    }
 }

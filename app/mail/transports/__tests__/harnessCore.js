@@ -40,6 +40,7 @@ export function startHarness() {
     close: (id) => request('close', id),
     probeCertificate: (server) => request('probeCertificate', server),
     test: (config) => request('test', config),
+    reachable: (server) => request('reachable', server),
     onEvent: (listener) => listeners.add(listener),
     stop: () => child.kill(),
   }

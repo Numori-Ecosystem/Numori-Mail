@@ -1,0 +1,18 @@
+{
+  "name": "numori-mail-native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Numori Mail's own Capacitor plugins: the Rust mail core (mail-core/) for Android and iOS, and the platform services it needs.",
+  "license": "AGPL-3.0",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    },
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^8.6.0"
+  }
+}

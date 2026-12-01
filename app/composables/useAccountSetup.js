@@ -92,6 +92,8 @@ export function oauthStatusFor({ provider, available, entitlements, signedIn }) 
 export const useAccountSetup = () => {
   const bridge = platformMail()
   const available = !!bridge?.discover
+  /** The protocols this platform can use (the phones have fewer, for now). */
+  const protocols = bridge?.protocols ?? ['imap', 'pop3', 'jmap', 'ews']
   const { entitlements, isSignedIn } = useAuth()
   /** Providers this build can sign in with (ids), from the platform. */
   const oauthProviders = ref([])
@@ -172,7 +174,10 @@ export const useAccountSetup = () => {
     const response = await bridge
       .discover(parts.value.email)
       .catch((error) => ({ ok: false, error }))
-    const found = response.ok ? response.value : null
+    let found = response.ok ? response.value : null
+    // What this platform cannot use is not offered.
+    if (found && !protocols.includes('jmap')) found = { ...found, jmap: null, jmapVia: null }
+    if (found && !protocols.includes('ews')) found = { ...found, exchange: null }
     state.discovery = found
     state.provider = found?.provider ?? null
     state.oauth = null
@@ -461,6 +466,7 @@ export const useAccountSetup = () => {
 
   return {
     available,
+    protocols,
     state,
     parts,
     canUsePassword,

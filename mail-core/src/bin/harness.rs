@@ -2,7 +2,7 @@
 //! line, so the app's JavaScript contract tests can drive it exactly as the
 //! phone apps do (test adapter: app/mail/transports/__tests__/harnessCore.js).
 //!
-//!   in:  { "id": 1, "op": "open" | "call" | "idle" | "unidle" | "close" | "probeCertificate" | "test", "args": [...] }
+//!   in:  { "id": 1, "op": "open" | "call" | "idle" | "unidle" | "close" | "probeCertificate" | "test" | "reachable", "args": [...] }
 //!   out: { "id": 1, "reply": "<the reply JSON>" }   and   { "event": { … } }
 
 use numori_mail_core::sessions::Sessions;
@@ -43,6 +43,7 @@ async fn main() {
                 "close" => sessions.close(&arg(0)).await,
                 "probeCertificate" => sessions.probe_certificate(&arg(0)).await,
                 "test" => sessions.test(&arg(0)).await,
+                "reachable" => sessions.reachable(&arg(0)).await,
                 _ => r#"{"ok":false,"error":{"code":"PROTOCOL_ERROR","message":"Unknown op"}}"#.to_string(),
             };
             write(json!({ "id": id, "reply": reply }).to_string());

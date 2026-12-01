@@ -5,8 +5,8 @@
  *   ─────────  ──────────────────  ────────────────────  ───────────
  *   imap       IPC → imapflow      Rust core (plugin)    —
  *   pop3       IPC → POP3 client   Rust core (plugin)    —
- *   jmap       IPC → jmap.js       jmap.js, native HTTP  —
- *   ews        IPC → ews/ews.js    ews.js, native HTTP   —
+ *   jmap       IPC → jmap.js       next                  —
+ *   ews        IPC → ews/ews.js    next                  —
  *   mock       —                   —                     sample servers
  *
  * Platforms add their implementation here as they land. Until then an
@@ -18,6 +18,8 @@ import { MailError, MAIL_ERROR_CODES as E } from '../errors.js'
 import { createSampleTransport } from './samples.js'
 import { createIpcTransport } from './ipc.js'
 import { storeCredentials } from '../credentials.js'
+import { Capacitor } from '@capacitor/core'
+import { createPhoneMail, PHONE_PROTOCOLS } from './capacitor.js'
 
 /** Protocol → async (account) => MailTransport | null. Platforms register here. */
 const factories = new Map()
@@ -37,8 +39,21 @@ if (electronMail) {
     )
 }
 
+// Android and iOS: IMAP and POP3 in the Rust mail core, behind the MailCore
+// plugin. Signing in with a provider needs the phones' own OAuth flow, which
+// is not there yet, so those accounts say so instead of failing to sign in.
+const phoneMail = !electronMail && Capacitor.isNativePlatform() ? createPhoneMail() : null
+if (phoneMail) {
+  for (const protocol of PHONE_PROTOCOLS)
+    factories.set(protocol, async (account) => {
+      if (account.auth?.method === 'oauth2')
+        throw new MailError(E.UNSUPPORTED, 'Signing in with the provider is not on phones yet')
+      return createIpcTransport(phoneMail, account)
+    })
+}
+
 /** The platform's mail bridge, for things beyond transports (certificate probes). */
-export const platformMail = () => electronMail ?? null
+export const platformMail = () => electronMail ?? phoneMail ?? null
 
 /**
  * Register a transport factory for a protocol on this platform.

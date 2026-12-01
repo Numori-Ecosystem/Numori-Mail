@@ -10,6 +10,7 @@ use crate::config::AccountConfig;
 use crate::error::{code, MailError, Result};
 use crate::imap::{Imap, Listener};
 use crate::pop3::Pop3;
+use crate::reachable;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -187,6 +188,23 @@ impl Sessions {
                 return Err(MailError::new(code::PROTOCOL_ERROR, "Invalid server"));
             }
             certificate::probe(host, port, starttls).await
+        }
+        .await)
+    }
+
+    /// `{ host, port, security }` → whether something answers there
+    /// (account discovery). Always a reply with a boolean.
+    pub async fn reachable(&self, server_json: &str) -> String {
+        reply(async {
+            let server: Value = serde_json::from_str(server_json).map_err(|_| MailError::new(code::PROTOCOL_ERROR, "Invalid server"))?;
+            let host = server.get("host").and_then(Value::as_str).unwrap_or("");
+            let port = server.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
+            let valid_host = !host.is_empty() && host.len() <= 253 && host.chars().all(|c| c.is_ascii_alphanumeric() || ".:[]-".contains(c));
+            if !valid_host || port == 0 {
+                return Ok(json!(false));
+            }
+            let implicit_tls = server.get("security").and_then(Value::as_str) == Some("tls");
+            Ok(json!(reachable::reachable(host, port, implicit_tls).await))
         }
         .await)
     }

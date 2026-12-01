@@ -63,6 +63,7 @@ const parse = (text) => {
  * @property {(sessionId: string) => Promise<string>} close
  * @property {(server: string) => Promise<string>} probeCertificate
  * @property {(config: string) => Promise<string>} test
+ * @property {(server: string) => Promise<string>} reachable
  * @property {(listener: (payload: string) => void) => void} onEvent
  */
 
@@ -80,6 +81,7 @@ export function createNativeBridge(core) {
     close: async (sessionId) => parse(await core.close(sessionId)),
     probeCertificate: async (server) => parse(await core.probeCertificate(JSON.stringify(server))),
     test: async (config) => parse(await core.test(JSON.stringify(config))),
+    reachable: async (server) => parse(await core.reachable(JSON.stringify(server))),
     onEvent: (listener) =>
       core.onEvent((payload) => {
         try {

@@ -28,15 +28,16 @@ protocols need, so a web version would require our servers to relay your mail.
 
 | Protocol            | Status                                                           |
 | ------------------- | ---------------------------------------------------------------- |
-| IMAP, SMTP          | Desktop. Phones: the Rust mail core is built, the apps are next. |
-| POP3                | Desktop. Phones: the Rust mail core is built, the apps are next. |
+| IMAP, SMTP          | Desktop and phones (on phones, through the Rust mail core).      |
+| POP3                | Desktop and phones (on phones, through the Rust mail core).      |
 | JMAP                | Desktop. Phones next (the same JavaScript, over native HTTPS).   |
 | Exchange (EWS)      | Desktop, for on-premises Exchange Server. Phones next.           |
 | Exchange ActiveSync | Not yet — it needs a Microsoft licence. We plan to add it later. |
 
 Microsoft 365 and Outlook.com accounts connect over IMAP and SMTP with
 Microsoft sign-in (OAuth). Microsoft switched EWS off in Exchange Online on
-1 October 2026.
+1 October 2026. Signing in with Microsoft or Google is desktop-only for now;
+on phones those accounts say so, and the phone apps' own sign-in comes next.
 
 ### Signing in with Google or Microsoft
 
@@ -164,6 +165,23 @@ In development the empty state and the sidebar offer "Load sample mailboxes"
 Stalwart account" (a real IMAP account on the local server, with its
 certificate pinned).
 
+### Phone apps
+
+The Android and iOS projects (`android/`, `ios/`) are Capacitor's. Numori
+Mail's own native code is the plugin package in `native/` (installed as
+`numori-mail-native`), which wraps the Rust mail core. Building it needs
+rustup with the phone targets, and for Android cargo-ndk and the NDK (see
+[mail-core/README.md](mail-core/README.md)).
+
+```bash
+npm run build:phones   # the core for Android and iOS, the SPA, cap sync
+npm run open:android   # then build and run from Android Studio
+npm run open:ios       # or from Xcode
+```
+
+On the Android emulator the host's development Stalwart is at `10.0.2.2`;
+the iOS simulator reaches it at `127.0.0.1`.
+
 ### Working on numori-ui at the same time
 
 ```bash
@@ -175,18 +193,19 @@ npm link numori-ui
 
 ## Scripts
 
-| Script                | What it does                           |
-| --------------------- | -------------------------------------- |
-| `npm run dev`         | Dev server on `0.0.0.0:3000`           |
-| `npm run dev:db`      | Start PostgreSQL and Stalwart          |
-| `npm run dev:db:stop` | Stop them                              |
-| `npm run build`       | Build the SPA and the account API      |
-| `npm run generate`    | Static SPA build (`.output/public`)    |
-| `npm run lint`        | ESLint, zero warnings tolerated        |
-| `npm run format`      | Prettier over everything except `.vue` |
-| `npm test`            | Vitest                                 |
-| `npm run core`        | Build the Rust mail core and bindings  |
-| `npm run core:test`   | The mail core's unit tests             |
+| Script                 | What it does                           |
+| ---------------------- | -------------------------------------- |
+| `npm run dev`          | Dev server on `0.0.0.0:3000`           |
+| `npm run dev:db`       | Start PostgreSQL and Stalwart          |
+| `npm run dev:db:stop`  | Stop them                              |
+| `npm run build`        | Build the SPA and the account API      |
+| `npm run generate`     | Static SPA build (`.output/public`)    |
+| `npm run lint`         | ESLint, zero warnings tolerated        |
+| `npm run format`       | Prettier over everything except `.vue` |
+| `npm test`             | Vitest                                 |
+| `npm run core`         | Build the Rust mail core and bindings  |
+| `npm run core:test`    | The mail core's unit tests             |
+| `npm run build:phones` | Core for Android and iOS, SPA, sync    |
 
 ## Project structure
 
@@ -199,6 +218,10 @@ app/                  Nuxt 4 source directory (the client SPA)
 └── utils/            framework-agnostic modules
 i18n/locales/         en-GB.json
 server/               Nitro: the optional Numori account API
+electron/             The desktop app's main process
+mail-core/            The Rust mail core for the phone apps
+native/               The phone apps' Capacitor plugin (Kotlin, Swift)
+android/, ios/        Capacitor's native projects
 test/                 Vitest setup and project-level tests
 ```
 
@@ -214,6 +237,7 @@ app/mail/
 └── transports/
     ├── index.js        Which transport an account uses on this platform
     ├── native.js       The phones' Rust mail core, as an IPC transport
+    ├── capacitor.js    The phone platform: the MailCore plugin, discovery
     ├── mock.js         In-memory mail server, for tests and development
     └── samples.js      The development sample mailboxes
 ```

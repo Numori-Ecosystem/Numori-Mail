@@ -220,5 +220,18 @@ if (!ready) {
       const refused = await bridge.call('x', 'logout', [])
       expect(refused.error.message).toMatch(/Refused/)
     })
+
+    it('tells account discovery which ports answer', async () => {
+      const probe = (port, security) => bridge.reachable({ host: STALWART.host, port, security })
+      expect(await probe(STALWART.ports.imap, 'tls')).toEqual({ ok: true, value: true })
+      expect(await probe(STALWART.ports.imapStarttls, 'starttls')).toEqual({
+        ok: true,
+        value: true,
+      })
+      // Something listens, but it does not speak TLS.
+      expect((await probe(STALWART.ports.imapStarttls, 'tls')).value).toBe(false)
+      expect((await probe(9, 'none')).value).toBe(false)
+      expect((await bridge.reachable({ host: 'bad host', port: 993 })).value).toBe(false)
+    })
   })
 }

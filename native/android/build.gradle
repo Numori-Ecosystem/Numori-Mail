@@ -1,0 +1,78 @@
+ext {
+    junitVersion = project.hasProperty('junitVersion') ? rootProject.ext.junitVersion : '4.13.2'
+    androidxAppCompatVersion = project.hasProperty('androidxAppCompatVersion') ? rootProject.ext.androidxAppCompatVersion : '1.7.1'
+}
+
+buildscript {
+    ext.kotlin_version = '2.2.20'
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace = "mail.numori.plugin"
+    compileSdk = project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 36
+    defaultConfig {
+        minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 24
+        targetSdkVersion project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 36
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    sourceSets {
+        // The UniFFI bindings to the Rust core, generated with the library.
+        main.java.srcDirs += 'src/generated/kotlin'
+    }
+    lint {
+        abortOnError = false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    // UniFFI's Kotlin bindings load the core through JNA and await it with coroutines.
+    implementation 'net.java.dev.jna:jna:5.19.1@aar'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    testImplementation "junit:junit:$junitVersion"
+}
+
+// The core is built outside Gradle (it needs Rust): say how, rather than
+// failing later with a missing class or library.
+tasks.register('checkMailCore') {
+    def libs = file('src/main/jniLibs')
+    def bindings = file('src/generated/kotlin/mail/numori/core/numori_mail_core.kt')
+    doLast {
+        if (!bindings.exists() || !libs.exists() || libs.listFiles().length == 0) {
+            throw new GradleException("The Rust mail core is not built for Android. Run `npm run core:android` in the numori-mail repository.")
+        }
+    }
+}
+preBuild.dependsOn 'checkMailCore'

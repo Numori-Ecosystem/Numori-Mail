@@ -120,12 +120,7 @@
             :model-value="s.protocol"
             block
             size="sm"
-            :options="[
-              { value: 'imap', label: 'IMAP' },
-              { value: 'pop3', label: 'POP3' },
-              { value: 'jmap', label: 'JMAP' },
-              { value: 'ews', label: 'Exchange' },
-            ]"
+            :options="protocolOptions"
             @update:model-value="setup.setProtocol($event)"
           />
         </UiFormField>
@@ -357,6 +352,14 @@ const generalError = computed(() => {
   const key = `errors.${s.error}`
   return t(key) === key ? t('errors.generic') : t(key)
 })
+
+/** Every protocol this platform can use, for the manual settings. */
+const protocolOptions = [
+  { value: 'imap', label: 'IMAP' },
+  { value: 'pop3', label: 'POP3' },
+  { value: 'jmap', label: 'JMAP' },
+  { value: 'ews', label: 'Exchange' },
+].filter((option) => setup.protocols.includes(option.value))
 
 /** Protocols the domain offers, to choose between on the password step. */
 const choiceOptions = computed(() => {

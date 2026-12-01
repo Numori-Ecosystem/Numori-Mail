@@ -305,7 +305,25 @@ Notable changes to Numori Mail. The format follows
   bindings); the app's JavaScript reaches it through `createNativeBridge`
   (`app/mail/transports/native.js`) and the same IPC transport as the
   desktop. The shared contract suite runs against it through a test harness
-  (54 tests, IMAP and POP3 against the development Stalwart).
+  (55 tests, IMAP and POP3 against the development Stalwart).
+- **Android and iOS apps** (Capacitor 8) with IMAP, POP3 and SMTP through the
+  Rust core. Numori Mail's native code is one local plugin package,
+  `native/` (`numori-mail-native`): `MailCore` in Kotlin and Swift, passing
+  the core's JSON through unchanged, so the core alone validates what the
+  page asks. `npm run core:android` and `npm run core:ios` build the core
+  into it; `npm run build:phones` builds everything.
+- Account discovery on phones runs the shared `discover.js`: SRV and MX from
+  the system resolver (Android 10 and later; earlier versions use
+  autoconfig and the usual server names), port probes in the core, and the
+  public autoconfig documents over the platform's native HTTPS. The answers
+  are parsed in JavaScript (`app/mail/setup/dnsMessage.js`).
+- On phones the setup offers IMAP and POP3 only, and accounts that sign in
+  with Microsoft or Google say that this is not on phones yet. JMAP,
+  Exchange and the phones' own provider sign-in come next.
+- The iOS app asks for local network access, which self-hosted servers on
+  the LAN need.
+- The password field's show and hide icons, and the clear button's, were
+  missing from the offline icon bundle.
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail

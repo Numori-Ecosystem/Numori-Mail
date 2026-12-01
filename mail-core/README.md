@@ -50,9 +50,36 @@ the harness is built and the development Stalwart server is running
 skipped.
 
 The bindings are generated from the compiled library and are not committed.
-Building for the phones needs the Android and iOS Rust targets
-(`rustup target add aarch64-linux-android aarch64-apple-ios …`) and, for
-Android, the NDK; the Capacitor plugins that wrap the core build it.
+
+### For the phones
+
+The phone apps get the core through the Capacitor plugin in `../native/`.
+These put the compiled core and its bindings there (none of it is
+committed):
+
+```sh
+npm run core:android  # jniLibs for arm64-v8a, armeabi-v7a and x86_64, Kotlin bindings
+npm run core:ios      # an XCFramework (device and Apple-silicon simulator), Swift bindings
+```
+
+They need rustup (Homebrew's `rust` has no phone targets; Homebrew's
+`rustup` is keg-only, and the script finds it), with:
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+cargo install cargo-ndk
+```
+
+and the Android NDK (the newest in the SDK is used, or `ANDROID_NDK_HOME`).
+The Android libraries are built for 16 KB pages, as Google Play requires.
+
+The plugin's Swift tests run the core on the iOS simulator against the
+development Stalwart:
+
+```sh
+cd native && xcodebuild test -scheme NumoriMailNative -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+```
 
 ## Security
 
