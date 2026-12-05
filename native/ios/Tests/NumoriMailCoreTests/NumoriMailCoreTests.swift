@@ -68,6 +68,34 @@ final class NumoriMailCoreTests: XCTestCase {
         XCTAssertEqual((reply["error"] as? [String: Any])?["code"] as? String, "PROTOCOL_ERROR")
     }
 
+    func testHttpsWithAPinnedCertificate() async throws {
+        let pem = try await stalwartCertificate()
+        let opened = try parse(await core.httpOpen(options: json(["trustedCertificate": pem])))
+        let id = try XCTUnwrap(opened["value"] as? String, "\(opened)")
+        let reply = try parse(await core.httpRequest(httpId: id, request: json([
+            "method": "GET",
+            "url": "https://127.0.0.1:10443/.well-known/jmap",
+            "headers": ["Accept": "application/json"]
+        ])))
+        let response = try XCTUnwrap(reply["value"] as? [String: Any], "\(reply)")
+        // The JMAP session needs a sign-in, or redirects to where it is.
+        XCTAssertTrue([200, 307, 401].contains(response["status"] as? Int ?? 0), "\(response)")
+        // NTLM's channel binding: the certificate's hash comes with the response.
+        let hash = try XCTUnwrap((response["tlsServerEndPoint"] as? [String: Any])?["$bytes"] as? String)
+        XCTAssertEqual(Data(base64Encoded: hash)?.count, 32)
+        _ = await core.httpClose(httpId: id)
+
+        let plain = try parse(await core.httpOpen(options: "{}"))
+        let other = try XCTUnwrap(plain["value"] as? String)
+        let refused = try parse(await core.httpRequest(httpId: other, request: json([
+            "url": "https://127.0.0.1:10443/.well-known/jmap"
+        ])))
+        XCTAssertEqual((refused["error"] as? [String: Any])?["code"] as? String, "TLS_ERROR")
+        let insecure = try parse(await core.httpRequest(httpId: other, request: json(["url": "http://127.0.0.1:18080/"])))
+        XCTAssertEqual((insecure["error"] as? [String: Any])?["code"] as? String, "TLS_ERROR")
+        _ = await core.httpClose(httpId: other)
+    }
+
     func testReachable() async throws {
         _ = try await stalwartCertificate()
         let open = try parse(await core.reachable(server: json(["host": "127.0.0.1", "port": 10993, "security": "tls"])))

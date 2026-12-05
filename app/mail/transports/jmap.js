@@ -149,8 +149,9 @@ const fill = (template, values) =>
  *   Rejects with a MailError for network and TLS failures. `via` ("host:port")
  *   connects there instead of the URL's host, keeping the URL's name for the
  *   Host header, SNI and the certificate check.
- * @property {(request: { url: string, headers?: object, onData: (text: string) => void, onEnd: (error?: Error) => void, via?: string }) => () => void} stream
- *   A long-lived GET (server-sent events). Returns a function that stops it.
+ * @property {(request: { url: string, headers?: object, onData: (text: string) => void, onEnd: (error?: Error) => void, onOpen?: () => void, via?: string }) => () => void} stream
+ *   A long-lived GET (server-sent events). `onOpen` when the server accepts
+ *   it. Returns a function that stops it.
  */
 
 /**
@@ -401,8 +402,20 @@ export function createJmapTransport({ incoming, auth }, { http }) {
   const listeners = new Map() // path → Set(callback)
   let retryTimer = null
 
+  /** Resolves once the event stream is live (or has failed, or after a few seconds). */
+  let pushReady = Promise.resolve()
+  const PUSH_WAIT = 5_000
+
   function startPush() {
-    if (stopStream || !session?.eventSourceUrl) return
+    if (stopStream || !session?.eventSourceUrl) return pushReady
+    let ready
+    pushReady = new Promise((resolve) => {
+      const timer = setTimeout(resolve, PUSH_WAIT)
+      ready = () => {
+        clearTimeout(timer)
+        resolve()
+      }
+    })
     const url = fill(session.eventSourceUrl, {
       types: 'Email,Mailbox',
       closeafter: 'no',
@@ -413,7 +426,9 @@ export function createJmapTransport({ incoming, auth }, { http }) {
       url,
       via: via.get(new URL(url).hostname.toLowerCase()),
       headers: { ...headers, Accept: 'text/event-stream' },
+      onOpen: () => ready(),
       onData: (text) => {
+        ready()
         // Lines may end in CRLF; a CR split from its LF is joined next time.
         buffer = (buffer + text).replace(/\r\n/g, '\n')
         let end
@@ -441,10 +456,12 @@ export function createJmapTransport({ incoming, auth }, { http }) {
       // A dropped event stream is reopened quietly: push is an optimisation,
       // the engine's periodic refresh is the guarantee.
       onEnd: () => {
+        ready()
         stopStream = null
         if (listeners.size) retryTimer = setTimeout(startPush, 5_000)
       },
     })
+    return pushReady
   }
 
   function stopPush() {
@@ -517,6 +534,7 @@ export function createJmapTransport({ incoming, auth }, { http }) {
       stopPush()
       listeners.clear()
       session = null
+      http.close?.()
     },
 
     onClose(callback) {
@@ -684,7 +702,9 @@ export function createJmapTransport({ incoming, auth }, { http }) {
       if (!capabilities.idle) throw new MailError(E.UNSUPPORTED, 'This JMAP server offers no push')
       if (!listeners.has(path)) listeners.set(path, new Set())
       listeners.get(path).add(onEvent)
-      startPush()
+      // As IMAP's IDLE does, return once the server is listening, so a change
+      // made right after is not missed.
+      await startPush()
       return async () => {
         listeners.get(path)?.delete(onEvent)
         if (!listeners.get(path)?.size) listeners.delete(path)

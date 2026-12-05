@@ -52,10 +52,16 @@ export function createTokenStore({ providers, request = tokenRequest, now = Date
      * A valid access token.
      * @param {string} providerId
      * @param {string} refreshToken
-     * @param {{ onRotate?: (refreshToken: string) => void, renew?: boolean }} [options]
+     * @param {{ onRotate?: (refreshToken: string) => void, renew?: boolean, clientId?: string }} [options]
+     *   `clientId`: the client the token was issued to, when another platform's
+     *   (a public client, so without this one's secret).
      */
-    async accessToken(providerId, refreshToken, { onRotate, renew = false } = {}) {
-      const provider = providers()[providerId]
+    async accessToken(providerId, refreshToken, { onRotate, renew = false, clientId } = {}) {
+      const configured = providers()[providerId]
+      const provider =
+        configured && clientId && clientId !== configured.clientId
+          ? { ...configured, clientId, clientSecret: undefined }
+          : configured
       if (!provider)
         throw new MailError(
           E.UNSUPPORTED,

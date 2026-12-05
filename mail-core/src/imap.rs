@@ -184,8 +184,19 @@ impl Imap {
         })
     }
 
-    /// A signed-in session on a new connection.
+    /// A signed-in session on a new connection. An OAuth token the server
+    /// refuses is replaced once with a fresh one.
     async fn open_session(&self) -> Result<(Session<Conn>, Vec<String>)> {
+        match self.sign_in(false).await {
+            Err(e) if e.code == code::AUTH_FAILED && self.auth.refreshable() => {
+                self.auth.invalidate();
+                self.sign_in(true).await
+            }
+            result => result,
+        }
+    }
+
+    async fn sign_in(&self, renew: bool) -> Result<(Session<Conn>, Vec<String>)> {
         let s = &self.incoming;
         let tcp = tls::tcp(&s.host, s.port).await?;
         let conn = match s.security {
@@ -210,7 +221,8 @@ impl Imap {
         }
         let signed_in = match &self.auth {
             Auth::Password { password } => client.login(&s.username, password).await,
-            Auth::OAuth2 { access_token } => {
+            Auth::OAuth2 { .. } => {
+                let access_token = self.auth.bearer(renew).await?;
                 let token = format!("user={}\x01auth=Bearer {}\x01\x01", s.username, access_token);
                 client.authenticate("XOAUTH2", XOAuth2(token)).await
             }

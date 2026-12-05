@@ -64,6 +64,12 @@ const parse = (text) => {
  * @property {(server: string) => Promise<string>} probeCertificate
  * @property {(config: string) => Promise<string>} test
  * @property {(server: string) => Promise<string>} reachable
+ * @property {(options: string) => Promise<string>} httpOpen
+ * @property {(httpId: string, request: string) => Promise<string>} httpRequest
+ * @property {(httpId: string, streamId: string, request: string) => Promise<string>} httpStream
+ * @property {(httpId: string, streamId: string) => Promise<string>} httpUnstream
+ * @property {(httpId: string) => Promise<string>} httpClose
+ * @property {(request: string) => Promise<string>} oauthExchange
  * @property {(listener: (payload: string) => void) => void} onEvent
  */
 
@@ -82,10 +88,20 @@ export function createNativeBridge(core) {
     probeCertificate: async (server) => parse(await core.probeCertificate(JSON.stringify(server))),
     test: async (config) => parse(await core.test(JSON.stringify(config))),
     reachable: async (server) => parse(await core.reachable(JSON.stringify(server))),
+    // HTTPS for JMAP and EWS (coreHttp.js).
+    httpOpen: async (options) => parse(await core.httpOpen(JSON.stringify(options))),
+    httpRequest: async (httpId, request) =>
+      parse(await core.httpRequest(httpId, JSON.stringify(encodeBytes(request)))),
+    httpStream: async (httpId, streamId, request) =>
+      parse(await core.httpStream(httpId, streamId, JSON.stringify(encodeBytes(request)))),
+    httpUnstream: async (httpId, streamId) => parse(await core.httpUnstream(httpId, streamId)),
+    httpClose: async (httpId) => parse(await core.httpClose(httpId)),
+    // The code from the browser, exchanged for tokens the core keeps.
+    oauthExchange: async (request) => parse(await core.oauthExchange(JSON.stringify(request))),
     onEvent: (listener) =>
       core.onEvent((payload) => {
         try {
-          listener(JSON.parse(payload))
+          listener(decodeBytes(JSON.parse(payload)))
         } catch {
           // An unreadable event is dropped; the sync engine's refresh covers it.
         }

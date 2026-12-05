@@ -145,12 +145,21 @@ export function sanitiseConfig(config) {
       !/^[a-z]{2,20}$/.test(auth.provider) ||
       typeof auth.refreshToken !== 'string' ||
       !auth.refreshToken ||
-      auth.refreshToken.length > 8192)
+      auth.refreshToken.length > 8192 ||
+      (auth.clientId !== undefined &&
+        (typeof auth.clientId !== 'string' || !/^[\x21-\x7e]{1,512}$/.test(auth.clientId))))
   )
     return null
+  // The client the refresh token was issued to: another platform's, for an
+  // account signed in there and synced here.
   const cleanAuth =
     auth.method === 'oauth2'
-      ? { method: 'oauth2', provider: auth.provider, refreshToken: auth.refreshToken }
+      ? {
+          method: 'oauth2',
+          provider: auth.provider,
+          refreshToken: auth.refreshToken,
+          ...(auth.clientId ? { clientId: auth.clientId } : {}),
+        }
       : { method: 'password', password: String(auth.password ?? '') }
   if (Object.hasOwn(HTTP_PROTOCOLS, protocol)) {
     const server = httpServer(incoming, HTTP_PROTOCOLS[protocol])
@@ -180,14 +189,14 @@ export function sanitiseConfig(config) {
 export function withTokens(config, tokens, onRotate) {
   if (config.auth.method !== 'oauth2') return config
   if (!tokens) throw new MailError(E.UNSUPPORTED, 'Sign-in with a provider is not available')
-  const { provider, refreshToken } = config.auth
+  const { provider, refreshToken, clientId } = config.auth
   return {
     ...config,
     auth: {
       method: 'oauth2',
       provider,
       token: ({ renew = false } = {}) =>
-        tokens.accessToken(provider, refreshToken, { onRotate, renew }),
+        tokens.accessToken(provider, refreshToken, { onRotate, renew, clientId }),
     },
   }
 }
@@ -241,7 +250,7 @@ export function createMailSessions({ factories, emit, tokens }) {
             emit(owner, {
               sessionId: id,
               type: 'credentials',
-              auth: { method: 'oauth2', provider: config.auth.provider, refreshToken },
+              auth: { ...config.auth, refreshToken },
             }),
           ),
         )

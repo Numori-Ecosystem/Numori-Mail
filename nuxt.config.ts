@@ -268,6 +268,13 @@ export default defineNuxtConfig({
       // REQUIRED for Electron and Capacitor builds, whose app:// and capacitor://
       // origins have no server behind them.
       apiBase: process.env.NUXT_PUBLIC_API_BASE || '',
+      // The phone apps' OAuth client IDs (public, not secrets; see
+      // app/mail/transports/phoneOAuth.js). The desktop reads its own in the
+      // main process (electron/mail/oauth/providers.js).
+      oauth: {
+        microsoft: process.env.NUMORI_MICROSOFT_CLIENT_ID || '',
+        googleIos: process.env.NUMORI_GOOGLE_IOS_CLIENT_ID || '',
+      },
     },
   },
 

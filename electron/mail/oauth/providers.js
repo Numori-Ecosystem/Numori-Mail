@@ -25,6 +25,7 @@
  * real authorization server and real IMAP/SMTP sign-in (dev.js).
  */
 import { readFileSync } from 'node:fs'
+import { PROVIDERS } from '../../../app/mail/oauth/providers.js'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -63,30 +64,17 @@ export function oauthProviders(env = process.env, file = clientFile()) {
   const google = pick('NUMORI_GOOGLE_CLIENT_ID')
   if (google) {
     providers.google = {
-      id: 'google',
-      name: 'Google',
-      authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-      tokenUrl: 'https://oauth2.googleapis.com/token',
-      // Full IMAP/SMTP access is this one scope; Gmail has no narrower one for IMAP.
-      scope: 'https://mail.google.com/ openid email',
+      ...PROVIDERS.google,
       clientId: google,
       clientSecret: pick('NUMORI_GOOGLE_CLIENT_SECRET') || undefined,
-      // A refresh token is only issued with offline access, and only again on consent.
-      authorizeParams: { access_type: 'offline', prompt: 'consent' },
       redirectHost: '127.0.0.1',
     }
   }
   const microsoft = pick('NUMORI_MICROSOFT_CLIENT_ID')
   if (microsoft) {
     providers.microsoft = {
-      id: 'microsoft',
-      name: 'Microsoft',
-      authorizeUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
-      tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
-      scope:
-        'https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email',
+      ...PROVIDERS.microsoft,
       clientId: microsoft,
-      authorizeParams: { prompt: 'select_account' },
       // Entra matches "http://localhost" with any port for public clients.
       redirectHost: 'localhost',
     }

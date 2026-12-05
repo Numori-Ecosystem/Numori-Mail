@@ -7,6 +7,9 @@
  * vectors (app/mail/transports/ews/__tests__/ntlm.test.js). Mail is
  * delivered over SMTP to the server's local delivery port, and mailboxes are
  * emptied with EWS EmptyFolder, which the transport itself never uses.
+ *
+ * The suite runs twice: with the desktop's HTTPS, and with the phones' (the
+ * Rust mail core's, through its test harness) when that is built.
  */
 import { execSync } from 'node:child_process'
 import net from 'node:net'
@@ -16,6 +19,7 @@ import { defineTransportContract, sampleMessage } from '../../../app/mail/__test
 import { createEwsTransport } from '../../../app/mail/transports/ews/ews.js'
 import { autodiscover } from '../../../app/mail/transports/ews/autodiscover.js'
 import { createHttp } from '../http.js'
+import { coreHttpFor, harnessBuilt } from '../../../app/mail/transports/__tests__/harnessCore.js'
 import { sanitiseConfig } from '../sessions.js'
 
 // Push and queued delivery take a few seconds on this server.
@@ -50,9 +54,9 @@ const config = (user, password = user.pass) =>
     incoming: { ewsUrl: EWS_URL, username: email(user), trustedCertificate: certificate },
     auth: { method: 'password', password },
   })
-const transport = (user, password) => {
+const transport = (user, password, httpFor = createHttp) => {
   const c = config(user, password)
-  return createEwsTransport(c, { http: createHttp(c.incoming) })
+  return createEwsTransport(c, { http: httpFor(c.incoming) })
 }
 
 /** Raw SOAP with Basic, for fixtures. */
@@ -119,15 +123,15 @@ if (!reachable) {
   describe.skip('MailTransport contract: ews (Exchange-compatible server not running)', () =>
     it('skipped', () => {}))
 } else {
-  defineTransportContract('ews (Gromox)', async () => {
+  const contract = (httpFor) => async () => {
     await emptyAll(alex)
     await emptyAll(sam)
     const watcher = transport(alex)
     await watcher.connect()
     return {
-      transport: transport(alex),
-      other: transport(alex),
-      badPassword: transport(alex, 'definitely-wrong'),
+      transport: transport(alex, undefined, httpFor),
+      other: transport(alex, undefined, httpFor),
+      badPassword: transport(alex, 'definitely-wrong', httpFor),
       sender: email(alex),
       recipient: email(sam),
       deliver: async (path, message) => {
@@ -137,7 +141,10 @@ if (!reachable) {
       sent: () => inbox(sam),
       cleanup: () => watcher.close(),
     }
-  })
+  }
+  defineTransportContract('ews (Gromox)', contract(createHttp))
+  if (harnessBuilt())
+    defineTransportContract("ews (Gromox, the mail core's HTTPS)", contract(coreHttpFor))
 
   describe('EWS specifics', () => {
     it('takes host and port from the EWS address and drops anything else', () => {
@@ -157,21 +164,24 @@ if (!reachable) {
       ).toBeNull()
     })
 
-    it('finds the EWS address with Autodiscover, and stops at a wrong password', async () => {
-      const http = createHttp({ trustedCertificate: certificate })
-      const candidates = [`https://${HOST}:${PORTS.https}/autodiscover/autodiscover.xml`]
-      const found = await autodiscover(
-        { email: email(alex), username: email(alex), password: alex.pass },
-        { http, candidates },
-      )
-      expect(found.ewsUrls[0]).toMatch(/^https:\/\/exchange\.example\.net\/EWS\/Exchange\.asmx$/i)
-      await expect(
-        autodiscover(
-          { email: email(alex), username: email(alex), password: 'wrong' },
+    it.each([['desktop', createHttp], ...(harnessBuilt() ? [['mail core', coreHttpFor]] : [])])(
+      'finds the EWS address with Autodiscover, and stops at a wrong password (%s)',
+      async (_name, httpFor) => {
+        const http = httpFor({ trustedCertificate: certificate })
+        const candidates = [`https://${HOST}:${PORTS.https}/autodiscover/autodiscover.xml`]
+        const found = await autodiscover(
+          { email: email(alex), username: email(alex), password: alex.pass },
           { http, candidates },
-        ),
-      ).rejects.toMatchObject({ code: 'AUTH_FAILED' })
-    })
+        )
+        expect(found.ewsUrls[0]).toMatch(/^https:\/\/exchange\.example\.net\/EWS\/Exchange\.asmx$/i)
+        await expect(
+          autodiscover(
+            { email: email(alex), username: email(alex), password: 'wrong' },
+            { http, candidates },
+          ),
+        ).rejects.toMatchObject({ code: 'AUTH_FAILED' })
+      },
+    )
 
     it('refuses Exchange Online, where EWS is switched off', async () => {
       const c = {

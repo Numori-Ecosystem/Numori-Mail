@@ -317,13 +317,29 @@ Notable changes to Numori Mail. The format follows
   autoconfig and the usual server names), port probes in the core, and the
   public autoconfig documents over the platform's native HTTPS. The answers
   are parsed in JavaScript (`app/mail/setup/dnsMessage.js`).
-- On phones the setup offers IMAP and POP3 only, and accounts that sign in
-  with Microsoft or Google say that this is not on phones yet. JMAP,
-  Exchange and the phones' own provider sign-in come next.
 - The iOS app asks for local network access, which self-hosted servers on
   the LAN need.
 - The password field's show and hide icons, and the clear button's, were
   missing from the offline icon bundle.
+- **JMAP and Exchange on the phones.** The shared JavaScript transports run
+  in the app, over HTTPS in the Rust core (`mail-core/src/http.rs`), which
+  behaves as the desktop's main process: verified or pinned certificates,
+  `via` addresses, one kept connection per channel for NTLM, the
+  certificate's hash for Extended Protection, and push streams. The JMAP,
+  EWS and NTLM test suites now run through both (120 tests).
+- **Signing in with Microsoft and Google on the phones** (Google on iOS;
+  Google does not allow app redirects on Android yet). The provider's page
+  opens in the system's sign-in browser and returns to `mail.numori.app`; the
+  core exchanges the code and keeps the access tokens, refreshing them and
+  reporting rotated refresh tokens as the desktop does. The account stores
+  the client it was signed in with, so a Microsoft account moves between the
+  desktop and the phones. Development sign-in with the local Stalwart works
+  on the phones' debug builds.
+- JMAP push: `idle()` now returns once the server's event stream is open, so
+  a change made right after is not missed.
+- Desktop NTLM: a channel's connection no longer resumes TLS sessions. A
+  resumed session has no certificate to read, so a reconnected channel
+  signed in without channel binding, which Exchange refuses.
 - The interface font now loads weights 400 to 700, so bold and semibold text
   are real weights instead of faint synthesised ones.
 - Development services: PostgreSQL for the account API and a Stalwart mail

@@ -1,5 +1,6 @@
 package mail.numori.plugin
 
+import android.content.pm.ApplicationInfo
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -81,6 +82,57 @@ class MailCorePlugin : Plugin() {
     @PluginMethod
     fun reachable(call: PluginCall) = reply(call) { it.reachable(call.text("server")) }
 
+    // ── HTTPS for JMAP and EWS (mail-core/src/http.rs) ──
+
+    @PluginMethod
+    fun httpOpen(call: PluginCall) = reply(call) { it.httpOpen(call.text("options")) }
+
+    @PluginMethod
+    fun httpRequest(call: PluginCall) =
+        reply(call) { it.httpRequest(call.text("httpId"), call.text("request")) }
+
+    @PluginMethod
+    fun httpStream(call: PluginCall) =
+        reply(call) {
+            it.httpStream(call.text("httpId"), call.text("streamId"), call.text("request"))
+        }
+
+    @PluginMethod
+    fun httpUnstream(call: PluginCall) =
+        reply(call) { it.httpUnstream(call.text("httpId"), call.text("streamId")) }
+
+    @PluginMethod
+    fun httpClose(call: PluginCall) = reply(call) { it.httpClose(call.text("httpId")) }
+
+    // ── Signing in with a provider ──
+
+    /** The code from the browser, exchanged by the core, which keeps the tokens. */
+    @PluginMethod
+    fun oauthExchange(call: PluginCall) = reply(call) { it.oauthExchange(call.text("request")) }
+
+    private val browser by lazy { OAuthBrowser(this) }
+
+    /** `{ url, callbackScheme }` → `{ url }`: the redirect the provider made. */
+    @PluginMethod
+    fun authorize(call: PluginCall) = browser.authorize(call)
+
+    /** `{ debug }`: whether this is a debuggable build (development sign-in is allowed only there). */
+    @PluginMethod
+    fun buildInfo(call: PluginCall) {
+        val debug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        call.resolve(JSObject().put("debug", debug))
+    }
+
+    override fun handleOnResume() {
+        super.handleOnResume()
+        browser.onResume()
+    }
+
+    override fun handleOnPause() {
+        super.handleOnPause()
+        browser.onPause()
+    }
+
     /**
      * `{ name, type: 'SRV' | 'MX' }` → `{ message }`: the system resolver's
      * answer as a base64 DNS message, or null when there is none (or on
@@ -96,6 +148,9 @@ class MailCorePlugin : Plugin() {
         }
         dns.query(name, type) { message -> call.resolve(JSObject().put("message", message)) }
     }
+
+    internal fun isDebuggable() =
+        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     override fun handleOnDestroy() {
         scope.cancel()

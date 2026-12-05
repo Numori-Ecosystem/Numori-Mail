@@ -20,6 +20,8 @@ pub mod smtp;
 pub mod utf7;
 pub mod certificate;
 pub mod reachable;
+pub mod http;
+pub mod oauth;
 pub mod pop3;
 pub mod ffi;
 pub mod sessions;

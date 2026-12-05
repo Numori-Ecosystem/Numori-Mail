@@ -6,7 +6,9 @@
 //! Every reply is JSON: `{ ok: true, value }` or `{ ok: false, error }`.
 
 use crate::certificate;
-use crate::config::AccountConfig;
+use crate::config::{AccountConfig, Auth};
+use crate::http::Http;
+use crate::oauth;
 use crate::error::{code, MailError, Result};
 use crate::imap::{Imap, Listener};
 use crate::pop3::Pop3;
@@ -87,12 +89,14 @@ fn build(config: AccountConfig, on_close: Listener) -> Transport {
 
 pub struct Sessions {
     map: Mutex<HashMap<String, Entry>>,
+    /// HTTPS clients for the JavaScript JMAP and EWS transports (http.rs).
+    https: Mutex<HashMap<String, Arc<Http>>>,
     sink: EventSink,
 }
 
 impl Sessions {
     pub fn new(sink: EventSink) -> Arc<Self> {
-        Arc::new(Sessions { map: Mutex::new(HashMap::new()), sink })
+        Arc::new(Sessions { map: Mutex::new(HashMap::new()), https: Mutex::new(HashMap::new()), sink })
     }
 
     async fn transport(&self, id: &str) -> Result<Transport> {
@@ -106,8 +110,19 @@ impl Sessions {
 
     pub async fn open(&self, config_json: &str) -> String {
         reply(async {
-            let config = AccountConfig::parse(config_json)?;
+            let mut config = AccountConfig::parse(config_json)?;
             let id = uuid::Uuid::new_v4().to_string();
+            // A rotated refresh token goes back to the app, which stores it.
+            if let Auth::OAuth2 { provider: Some(provider), .. } = &config.auth {
+                let (sink, session_id, provider) = (self.sink.clone(), id.clone(), provider.clone());
+                config.auth.set_rotate(Arc::new(move |refresh_token| {
+                    sink(json!({
+                        "sessionId": session_id,
+                        "type": "credentials",
+                        "auth": { "method": "oauth2", "provider": provider, "refreshToken": refresh_token },
+                    }))
+                }));
+            }
             let sink = self.sink.clone();
             let session_id = id.clone();
             let on_close: Listener = Arc::new(move |error| sink(json!({ "sessionId": session_id, "type": "close", "error": error })));
@@ -213,10 +228,18 @@ impl Sessions {
     /// testAccount), each reported on its own.
     pub async fn test(&self, config_json: &str) -> String {
         reply(async {
-            let config = AccountConfig::parse(config_json)?;
+            let mut config = AccountConfig::parse(config_json)?;
             if config.outgoing.is_none() {
                 return Err(MailError::new(code::PROTOCOL_ERROR, "Invalid account configuration"));
             }
+            // A refresh token rotated during the test goes back with the result.
+            let rotated: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
+            let provider = match &config.auth {
+                Auth::OAuth2 { provider, .. } => provider.clone(),
+                _ => None,
+            };
+            let keep = rotated.clone();
+            config.auth.set_rotate(Arc::new(move |token| *keep.lock().unwrap() = Some(token)));
             let transport = build(config, Arc::new(|_| {}));
             let side = |r: Result<Value>| match r {
                 Ok(_) => json!({ "ok": true }),
@@ -232,8 +255,65 @@ impl Sessions {
                 .unwrap_or_else(|_| Err(timeout("Signing in to the outgoing server")))
                 .map(|_| Value::Null);
             transport.close().await;
-            Ok(json!({ "incoming": side(incoming), "outgoing": side(outgoing) }))
+            let mut result = json!({ "incoming": side(incoming), "outgoing": side(outgoing) });
+            if let (Some(token), Some(provider)) = (rotated.lock().unwrap().take(), provider) {
+                result["credentials"] = json!({ "method": "oauth2", "provider": provider, "refreshToken": token });
+            }
+            Ok(result)
         }
         .await)
+    }
+
+    // ── HTTPS for JMAP and EWS ──
+
+    async fn http(&self, id: &str) -> Result<Arc<Http>> {
+        self.https.lock().await.get(id).cloned().ok_or_else(|| MailError::new(code::PROTOCOL_ERROR, "Unknown HTTP client"))
+    }
+
+    /// `{ trustedCertificate? }` → a client id.
+    pub async fn http_open(&self, options_json: &str) -> String {
+        reply(async {
+            let options: Value = serde_json::from_str(options_json).map_err(|_| MailError::new(code::PROTOCOL_ERROR, "Invalid options"))?;
+            let id = uuid::Uuid::new_v4().to_string();
+            let http = Http::new(id.clone(), &options, self.sink.clone())?;
+            let mut https = self.https.lock().await;
+            if https.len() >= 256 {
+                return Err(MailError::new(code::PROTOCOL_ERROR, "Too many HTTP clients"));
+            }
+            https.insert(id.clone(), http);
+            Ok(json!(id))
+        }
+        .await)
+    }
+
+    pub async fn http_request(&self, id: &str, request_json: &str) -> String {
+        reply(async { self.http(id).await?.request(request_json).await }.await)
+    }
+
+    pub async fn http_stream(&self, id: &str, stream_id: &str, request_json: &str) -> String {
+        reply(async { self.http(id).await?.stream(stream_id, request_json).await }.await)
+    }
+
+    pub async fn http_unstream(&self, id: &str, stream_id: &str) -> String {
+        reply(async {
+            self.http(id).await?.unstream(stream_id);
+            Ok(Value::Null)
+        }
+        .await)
+    }
+
+    pub async fn http_close(&self, id: &str) -> String {
+        let http = self.https.lock().await.remove(id);
+        if let Some(http) = http {
+            http.close().await;
+        }
+        reply(Ok(Value::Null))
+    }
+
+    // ── OAuth ──
+
+    /// The code the browser brought back → `{ refreshToken, email }`.
+    pub async fn oauth_exchange(&self, request_json: &str) -> String {
+        reply(oauth::exchange(request_json).await)
     }
 }

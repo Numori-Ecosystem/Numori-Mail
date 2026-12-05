@@ -30,14 +30,13 @@ protocols need, so a web version would require our servers to relay your mail.
 | ------------------- | ---------------------------------------------------------------- |
 | IMAP, SMTP          | Desktop and phones (on phones, through the Rust mail core).      |
 | POP3                | Desktop and phones (on phones, through the Rust mail core).      |
-| JMAP                | Desktop. Phones next (the same JavaScript, over native HTTPS).   |
-| Exchange (EWS)      | Desktop, for on-premises Exchange Server. Phones next.           |
+| JMAP                | Desktop and phones (on phones, over the mail core's HTTPS).      |
+| Exchange (EWS)      | Desktop and phones, for on-premises Exchange Server.             |
 | Exchange ActiveSync | Not yet — it needs a Microsoft licence. We plan to add it later. |
 
 Microsoft 365 and Outlook.com accounts connect over IMAP and SMTP with
 Microsoft sign-in (OAuth). Microsoft switched EWS off in Exchange Online on
-1 October 2026. Signing in with Microsoft or Google is desktop-only for now;
-on phones those accounts say so, and the phone apps' own sign-in comes next.
+1 October 2026.
 
 ### Signing in with Google or Microsoft
 
@@ -46,6 +45,17 @@ page, in the browser; Gmail can too. The app uses the authorization code flow
 with PKCE and a one-time loopback redirect (RFC 8252), keeps only the refresh
 token with the account (encrypted when synced to other devices), and makes
 access tokens in memory when it connects.
+
+On the phones the provider's page opens in the system's sign-in browser
+(ASWebAuthenticationSession on iOS, a Custom Tab on Android) and redirects
+back to the app's own scheme, `mail.numori.app`. The code is exchanged by
+the Rust mail core, which keeps the access tokens, as the desktop's main
+process does. Google does not allow app redirects for Android clients, so
+Google sign-in is on iOS and the desktop for now; on Android, Gmail uses
+an app password. We plan to add it there too. A Google account signed in
+on the desktop has to sign in again on an iPhone (the desktop's Google
+client has a secret the phones don't carry); Microsoft accounts move
+between devices as they are.
 
 Google sign-in is on the paid plan only: Google requires a yearly security
 assessment (CASA) of apps that read Gmail this way, which Numori pays for. We
@@ -57,9 +67,19 @@ are read from `NUMORI_GOOGLE_CLIENT_ID`, `NUMORI_GOOGLE_CLIENT_SECRET` and
 into the desktop build by `npm run build:desktop`. A build without them does
 not offer that sign-in. Forks register their own.
 
+The phone apps take theirs from the environment `nuxt generate` runs in
+(`npm run build:phones`): `NUMORI_MICROSOFT_CLIENT_ID`, the same Entra app
+with the redirect `mail.numori.app://oauth2redirect` added under "Mobile and
+desktop applications", and `NUMORI_GOOGLE_IOS_CLIENT_ID`, Google's iOS
+client for the bundle ID `mail.numori.app` (redirect
+`mail.numori.app:/oauth2redirect`).
+
 To try the whole flow without either, start the app with
 `NUMORI_DEV_OAUTH=stalwart`: addresses at `example.org` then sign in through
-the development Stalwart's own OAuth server, on its sign-in page.
+the development Stalwart's own OAuth server, on its sign-in page. In a
+debug build of the phone apps, set `localStorage['numori-dev-oauth'] =
+'stalwart'` (from the WebView's developer tools) for the same; release
+builds ignore it.
 
 POP3 reaches only the inbox, so a POP3 account has one folder; read and
 flagged marks are kept on the device (the server has nowhere to store them),
@@ -238,6 +258,8 @@ app/mail/
     ├── index.js        Which transport an account uses on this platform
     ├── native.js       The phones' Rust mail core, as an IPC transport
     ├── capacitor.js    The phone platform: the MailCore plugin, discovery
+    ├── coreHttp.js     HTTPS for JMAP and EWS on the phones (the core's)
+    ├── phoneOAuth.js   Signing in with a provider on the phones
     ├── mock.js         In-memory mail server, for tests and development
     └── samples.js      The development sample mailboxes
 ```

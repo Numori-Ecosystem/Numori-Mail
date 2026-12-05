@@ -107,7 +107,19 @@ async fn ehlo(smtp: &mut Smtp) -> Result<Vec<String>> {
     Ok(reply.lines.iter().skip(1).map(|l| l.to_ascii_uppercase()).collect())
 }
 
+/// A signed-in submission connection. An OAuth token the server refuses is
+/// replaced once with a fresh one.
 async fn open(server: &Server, auth: &Auth) -> Result<Smtp> {
+    match open_once(server, auth, false).await {
+        Err(e) if e.code == code::AUTH_FAILED && auth.refreshable() => {
+            auth.invalidate();
+            open_once(server, auth, true).await
+        }
+        result => result,
+    }
+}
+
+async fn open_once(server: &Server, auth: &Auth, renew: bool) -> Result<Smtp> {
     let tcp = tls::tcp(&server.host, server.port).await?;
     let config = tls::client_config(pinned(server))?;
     let mut smtp = match server.security {
@@ -132,11 +144,11 @@ async fn open(server: &Server, auth: &Auth) -> Result<Smtp> {
         smtp = Smtp { stream: BufReader::new(Conn::Tls(Box::new(tls::upgrade(tcp, &server.host, config).await?))) };
         caps = ehlo(&mut smtp).await?;
     }
-    authenticate(&mut smtp, server, auth, &caps).await?;
+    authenticate(&mut smtp, server, auth, &caps, renew).await?;
     Ok(smtp)
 }
 
-async fn authenticate(smtp: &mut Smtp, server: &Server, auth: &Auth, caps: &[String]) -> Result<()> {
+async fn authenticate(smtp: &mut Smtp, server: &Server, auth: &Auth, caps: &[String], renew: bool) -> Result<()> {
     let mechanisms: Vec<String> = caps
         .iter()
         .filter_map(|c| c.strip_prefix("AUTH").map(|m| m.trim_start_matches([' ', '=']).to_string()))
@@ -164,7 +176,8 @@ async fn authenticate(smtp: &mut Smtp, server: &Server, auth: &Auth, caps: &[Str
                 smtp.command(&B64.encode(password)).await?
             }
         }
-        Auth::OAuth2 { access_token } => {
+        Auth::OAuth2 { .. } => {
+            let access_token = auth.bearer(renew).await?;
             let token = if has("XOAUTH2") || !has("OAUTHBEARER") {
                 ("XOAUTH2", B64.encode(format!("user={user}\x01auth=Bearer {access_token}\x01\x01")))
             } else {

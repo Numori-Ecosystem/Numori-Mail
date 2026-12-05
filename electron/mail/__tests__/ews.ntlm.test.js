@@ -1,5 +1,6 @@
 /**
- * NTLM sign-in over HTTP, end to end through electron/mail/http.js, against
+ * NTLM sign-in over HTTP, end to end through electron/mail/http.js (and the
+ * phones' HTTPS in the Rust mail core, when its test harness is built), against
  * a small HTTPS server that checks NTLMv2 the way Exchange does: one
  * handshake per connection, the response computed from the password, and
  * Extended Protection (the response bound to the server's certificate).
@@ -23,6 +24,7 @@ import {
   toBase64,
 } from '../../../app/mail/transports/ews/ntlm.js'
 import { createHttp } from '../http.js'
+import { coreHttpFor, harnessBuilt } from '../../../app/mail/transports/__tests__/harnessCore.js'
 
 const PASSWORD = 'Correct-horse-1'
 const dir = mkdtempSync(join(tmpdir(), 'ntlm-'))
@@ -183,7 +185,7 @@ beforeAll(async () => {
 
 afterAll(() => server?.close())
 
-const transport = (password = PASSWORD) => {
+const transport = (password = PASSWORD, httpFor = createHttp) => {
   const incoming = {
     ewsUrl: `https://localhost:${port}/EWS/Exchange.asmx`,
     username: 'CORP\\ana',
@@ -191,41 +193,47 @@ const transport = (password = PASSWORD) => {
   }
   return createEwsTransport(
     { incoming, auth: { method: 'password', password } },
-    { http: createHttp({ ...incoming, host: 'localhost' }) },
+    { http: httpFor({ ...incoming, host: 'localhost' }) },
   )
 }
 
-describe('NTLM over HTTPS', () => {
-  it('signs in once per connection, bound to the certificate', async () => {
-    stats.handshakes = 0
-    stats.refused = []
-    const t = transport()
-    await t.connect()
-    await t.listFolders()
-    await t.status('INBOX')
-    expect(stats.refused).toEqual([])
-    expect(stats.handshakes).toBe(1)
-    await t.close()
-  })
+describe.each([['desktop', createHttp], ...(harnessBuilt() ? [['mail core', coreHttpFor]] : [])])(
+  'NTLM over HTTPS (%s)',
+  (_name, httpFor) => {
+    it('signs in once per connection, bound to the certificate', async () => {
+      stats.handshakes = 0
+      stats.refused = []
+      const t = transport(PASSWORD, httpFor)
+      await t.connect()
+      await t.listFolders()
+      await t.status('INBOX')
+      expect(stats.refused).toEqual([])
+      expect(stats.handshakes).toBe(1)
+      await t.close()
+    })
 
-  it('signs in again when the server drops the connection', async () => {
-    stats.handshakes = 0
-    const t = transport()
-    await t.connect()
-    server.closeAllConnections()
-    await new Promise((r) => setTimeout(r, 50))
-    await t.status('INBOX')
-    expect(stats.handshakes).toBe(2)
-    await t.close()
-  })
+    it('signs in again when the server drops the connection', async () => {
+      stats.handshakes = 0
+      const t = transport(PASSWORD, httpFor)
+      await t.connect()
+      server.closeAllConnections()
+      await new Promise((r) => setTimeout(r, 50))
+      await t.status('INBOX')
+      expect(stats.refused).toEqual([])
+      expect(stats.handshakes).toBe(2)
+      await t.close()
+    })
 
-  it('reports a wrong password as AUTH_FAILED', async () => {
-    stats.refused = []
-    await expect(transport('wrong').connect()).rejects.toMatchObject({ code: 'AUTH_FAILED' })
-    expect(stats.refused).toContain('wrong password')
-  })
+    it('reports a wrong password as AUTH_FAILED', async () => {
+      stats.refused = []
+      await expect(transport('wrong', httpFor).connect()).rejects.toMatchObject({
+        code: 'AUTH_FAILED',
+      })
+      expect(stats.refused).toContain('wrong password')
+    })
 
-  it('encodes tokens the server can read', () => {
-    expect(toBase64(fromBase64('TlRMTVNTUAABAAAA'))).toBe('TlRMTVNTUAABAAAA')
-  })
-})
+    it('encodes tokens the server can read', () => {
+      expect(toBase64(fromBase64('TlRMTVNTUAABAAAA'))).toBe('TlRMTVNTUAABAAAA')
+    })
+  },
+)

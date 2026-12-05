@@ -7,6 +7,9 @@
  * resolve here, so this also covers a self-hosted server reached by its LAN
  * address: those requests go to the address the account was given.
  * Messages are delivered with IMAP, which sees the same mailboxes.
+ *
+ * The suite runs twice: with the desktop's HTTPS, and with the phones' (the
+ * Rust mail core's, through its test harness) when that is built.
  */
 import { execSync } from 'node:child_process'
 import net from 'node:net'
@@ -15,6 +18,7 @@ import { describe, it, expect } from 'vitest'
 import { defineTransportContract, sampleMessage } from '../../../app/mail/__tests__/contract.js'
 import { createJmapTransport } from '../../../app/mail/transports/jmap.js'
 import { createHttp } from '../http.js'
+import { coreHttpFor, harnessBuilt } from '../../../app/mail/transports/__tests__/harnessCore.js'
 import { sanitiseConfig } from '../sessions.js'
 import { tlsOptions } from '../tls.js'
 import { STALWART } from '../../../scripts/stalwart-setup.mjs'
@@ -50,9 +54,9 @@ const config = (user, password = user.pass) =>
     },
     auth: { method: 'password', password },
   })
-const transport = (user, password) => {
+const transport = (user, password, httpFor = createHttp) => {
   const c = config(user, password)
-  return createJmapTransport(c, { http: createHttp(c.incoming) })
+  return createJmapTransport(c, { http: httpFor(c.incoming) })
 }
 
 async function imap(user) {
@@ -91,7 +95,7 @@ if (!reachable) {
   describe.skip('MailTransport contract: jmap (Stalwart not running)', () =>
     it('skipped', () => {}))
 } else {
-  defineTransportContract('jmap (Stalwart)', async () => {
+  const contract = (httpFor) => async () => {
     await emptyAll(alex)
     await emptyAll(sam)
     const deliverer = await imap(alex)
@@ -99,9 +103,9 @@ if (!reachable) {
     // received time, which has whole-second precision.
     let clock = Date.now() - 3_600_000
     return {
-      transport: transport(alex),
-      other: transport(alex),
-      badPassword: transport(alex, 'definitely-wrong'),
+      transport: transport(alex, undefined, httpFor),
+      other: transport(alex, undefined, httpFor),
+      badPassword: transport(alex, 'definitely-wrong', httpFor),
       sender: email(alex),
       recipient: email(sam),
       deliver: async (path, message) => {
@@ -126,7 +130,10 @@ if (!reachable) {
         await deliverer.logout().catch(() => {})
       },
     }
-  })
+  }
+  defineTransportContract('jmap (Stalwart)', contract(createHttp))
+  if (harnessBuilt())
+    defineTransportContract("jmap (Stalwart, the mail core's HTTPS)", contract(coreHttpFor))
 
   describe('JMAP specifics', () => {
     it('refuses a session URL that is not https', () => {
@@ -160,35 +167,41 @@ if (!reachable) {
       expect(clean.outgoing).toBeNull()
     })
 
-    it('reaches advertised URLs whose name does not resolve here at the given address', async () => {
-      const seen = []
-      const c = config(alex)
-      const base = createHttp(c.incoming)
-      const http = {
-        request: (r) => (seen.push([new URL(r.url).hostname, r.via ?? null]), base.request(r)),
-        stream: base.stream,
-      }
-      const t = createJmapTransport(c, { http })
-      await t.connect()
-      await t.listFolders()
-      const via = `${STALWART.host}:${STALWART.ports.https}`
-      // Tried once by name, then always at the given address.
-      expect(seen.filter(([h, v]) => h === 'mail.example.org' && v === null)).toHaveLength(1)
-      expect(seen.at(-1)).toEqual(['mail.example.org', via])
-      await t.close()
-    })
+    it.each([['desktop', createHttp], ...(harnessBuilt() ? [['mail core', coreHttpFor]] : [])])(
+      'reaches advertised URLs whose name does not resolve here at the given address (%s)',
+      async (_name, httpFor) => {
+        const seen = []
+        const c = config(alex)
+        const base = httpFor(c.incoming)
+        const http = {
+          request: (r) => (seen.push([new URL(r.url).hostname, r.via ?? null]), base.request(r)),
+          stream: base.stream,
+        }
+        const t = createJmapTransport(c, { http })
+        await t.connect()
+        await t.listFolders()
+        const via = `${STALWART.host}:${STALWART.ports.https}`
+        // Tried once by name, then always at the given address.
+        expect(seen.filter(([h, v]) => h === 'mail.example.org' && v === null)).toHaveLength(1)
+        expect(seen.at(-1)).toEqual(['mail.example.org', via])
+        await t.close()
+      },
+    )
 
-    it('refuses a server whose certificate is not the pinned one', async () => {
-      const other = execSync(
-        'openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -subj /CN=other -days 1 2>/dev/null',
-      ).toString()
-      const c = {
-        ...config(alex),
-        incoming: { ...config(alex).incoming, trustedCertificate: other },
-      }
-      const t = createJmapTransport(c, { http: createHttp(c.incoming) })
-      await expect(t.connect()).rejects.toMatchObject({ code: 'TLS_ERROR' })
-    })
+    it.each([['desktop', createHttp], ...(harnessBuilt() ? [['mail core', coreHttpFor]] : [])])(
+      'refuses a server whose certificate is not the pinned one (%s)',
+      async (_name, httpFor) => {
+        const other = execSync(
+          'openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -subj /CN=other -days 1 2>/dev/null',
+        ).toString()
+        const c = {
+          ...config(alex),
+          incoming: { ...config(alex).incoming, trustedCertificate: other },
+        }
+        const t = createJmapTransport(c, { http: httpFor(c.incoming) })
+        await expect(t.connect()).rejects.toMatchObject({ code: 'TLS_ERROR' })
+      },
+    )
 
     it('files the sent copy itself and reports parent folders', async () => {
       await emptyAll(alex)

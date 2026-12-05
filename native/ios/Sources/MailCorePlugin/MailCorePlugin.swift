@@ -23,7 +23,15 @@ public class MailCorePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "probeCertificate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "test", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reachable", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "resolve", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "resolve", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "httpOpen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "httpRequest", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "httpStream", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "httpUnstream", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "httpClose", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "oauthExchange", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "buildInfo", returnType: CAPPluginReturnPromise)
     ]
 
     private static let failed =
@@ -92,6 +100,62 @@ public class MailCorePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func reachable(_ call: CAPPluginCall) {
         let server = call.getString("server") ?? ""
         reply(call) { await $0.reachable(server: server) }
+    }
+
+    // ── HTTPS for JMAP and EWS (mail-core/src/http.rs) ──
+
+    @objc func httpOpen(_ call: CAPPluginCall) {
+        let options = call.getString("options") ?? ""
+        reply(call) { await $0.httpOpen(options: options) }
+    }
+
+    @objc func httpRequest(_ call: CAPPluginCall) {
+        let httpId = call.getString("httpId") ?? ""
+        let request = call.getString("request") ?? ""
+        reply(call) { await $0.httpRequest(httpId: httpId, request: request) }
+    }
+
+    @objc func httpStream(_ call: CAPPluginCall) {
+        let httpId = call.getString("httpId") ?? ""
+        let streamId = call.getString("streamId") ?? ""
+        let request = call.getString("request") ?? ""
+        reply(call) { await $0.httpStream(httpId: httpId, streamId: streamId, request: request) }
+    }
+
+    @objc func httpUnstream(_ call: CAPPluginCall) {
+        let httpId = call.getString("httpId") ?? ""
+        let streamId = call.getString("streamId") ?? ""
+        reply(call) { await $0.httpUnstream(httpId: httpId, streamId: streamId) }
+    }
+
+    @objc func httpClose(_ call: CAPPluginCall) {
+        let httpId = call.getString("httpId") ?? ""
+        reply(call) { await $0.httpClose(httpId: httpId) }
+    }
+
+    // ── Signing in with a provider ──
+
+    /// The code from the browser, exchanged by the core, which keeps the tokens.
+    @objc func oauthExchange(_ call: CAPPluginCall) {
+        let request = call.getString("request") ?? ""
+        reply(call) { await $0.oauthExchange(request: request) }
+    }
+
+    private lazy var browser = OAuthBrowser()
+
+    /// `{ url, callbackScheme }` → `{ url }`: the redirect the provider made.
+    @objc func authorize(_ call: CAPPluginCall) {
+        let window = bridge?.webView?.window
+        browser.authorize(call, window: window)
+    }
+
+    /// `{ debug }`: whether this is a debug build (development sign-in is allowed only there).
+    @objc func buildInfo(_ call: CAPPluginCall) {
+        #if DEBUG
+        call.resolve(["debug": true])
+        #else
+        call.resolve(["debug": false])
+        #endif
     }
 
     /// `{ name, type: 'SRV' | 'MX' }` → `{ records }`: each answer's record

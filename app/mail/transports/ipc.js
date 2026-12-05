@@ -57,6 +57,7 @@ function configOf(account) {
             method: 'oauth2',
             provider: account.auth.provider,
             refreshToken: account.auth.refreshToken,
+            ...(account.auth.clientId ? { clientId: account.auth.clientId } : {}),
           }
         : { method: 'password', password: account.auth?.password ?? '' },
   }

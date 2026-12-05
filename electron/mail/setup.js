@@ -12,11 +12,11 @@ import tls from 'node:tls'
 import { discover, isHostName, splitAddress } from '../../app/mail/setup/discover.js'
 import { MailError, MAIL_ERROR_CODES as E } from '../../app/mail/errors.js'
 import { toMailError } from './errors.js'
+import { signInTest } from '../../app/mail/setup/signInTest.js'
 
 const FETCH_TIMEOUT = 6_000
 const PROBE_TIMEOUT = 4_000
 const MAX_BODY = 256 * 1024
-const TEST_TIMEOUT = 25_000
 
 /** A resolver with a short timeout: a slow DNS server must not stall setup. */
 const resolver = new dns.Resolver({ timeout: 4_000, tries: 2 })
@@ -104,19 +104,6 @@ export async function discoverAccount(email) {
   })
 }
 
-const withTimeout = (promise, ms, what) =>
-  Promise.race([
-    promise,
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new MailError(E.TIMEOUT, `${what} took too long`)), ms),
-    ),
-  ])
-
-const serialise = (error) => {
-  const e = toMailError(error)
-  return { code: e.code, message: e.message }
-}
-
 /**
  * Sign in to both servers and sign out again. Each side is reported on its
  * own, so the user knows which one to fix.
@@ -131,20 +118,5 @@ export async function testAccount(config, createTransport) {
       throw new MailError(E.PROTOCOL_ERROR, 'Invalid host')
     }
   }
-  const transport = createTransport(config)
-  const result = { incoming: { ok: false }, outgoing: { ok: false } }
-  try {
-    await withTimeout(transport.connect(), TEST_TIMEOUT, 'Signing in')
-    result.incoming = { ok: true }
-  } catch (error) {
-    result.incoming = { ok: false, error: serialise(error) }
-  }
-  try {
-    await withTimeout(transport.verifyOutgoing(), TEST_TIMEOUT, 'Signing in to the outgoing server')
-    result.outgoing = { ok: true }
-  } catch (error) {
-    result.outgoing = { ok: false, error: serialise(error) }
-  }
-  await transport.close().catch(() => {})
-  return result
+  return signInTest(createTransport(config), toMailError)
 }

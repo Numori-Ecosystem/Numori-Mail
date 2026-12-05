@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.98"
 license = "AGPL-3.0"
-description = "IMAP, POP3 and SMTP for the Numori Mail phone apps, behind the app's MailTransport contract"
+description = "IMAP, POP3, SMTP, HTTPS for JMAP and EWS, and OAuth tokens for the Numori Mail phone apps"
 publish = false
 
 [lib]
@@ -44,6 +44,19 @@ webpki-roots = "1"
 x509-parser = "0.18"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 mail-parser = "1"
+# HTTPS for JMAP and EWS: HTTP/1.1 over our own TLS connections, so each
+# connection's certificate is known (NTLM channel binding) and a channel can
+# keep one connection (NTLM signs in a connection).
+bytes = "1"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+
+# Optimised dependencies in development builds too: unoptimised cryptography
+# makes each TLS handshake slow enough to change timing in the contract tests.
+[profile.dev.package."*"]
+opt-level = 2
 
 [profile.release]
 lto = true

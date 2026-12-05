@@ -1,24 +1,37 @@
 /**
- * The phone apps' mail platform: the Rust mail core in the MailCore
- * Capacitor plugin (native/), presented as the same bridge the desktop's
+ * The phone apps' mail platform, presented as the same bridge the desktop's
  * preload gives (electron/preload.cjs `electronAPI.mail`), so ipc.js, the
  * account setup and settings use it unchanged.
  *
- * Account discovery runs the shared discover.js with the phone's own
- * network: the plugin for DNS and port probes, Capacitor's native HTTP for
- * the public autoconfig documents (system trust, no cookies).
+ *   IMAP, POP3    the Rust mail core, behind the MailCore plugin (native/)
+ *   JMAP, EWS     the shared JavaScript transports, here in the page, with
+ *                 the core's HTTPS (coreHttp.js) as the desktop gives them
+ *                 its main process's
+ *   OAuth         the system browser and the core's token store (phoneOAuth.js)
  *
- * IMAP and POP3 only, for now: JMAP and Exchange (HTTP with pinned
- * certificates and NTLM) and signing in with a provider come next.
+ * Account discovery runs the shared discover.js with the phone's network:
+ * the plugin for DNS, the core for port probes and HTTPS, and Capacitor's
+ * native HTTP for the public autoconfig documents (system trust, no cookies).
  */
 import { CapacitorHttp, registerPlugin } from '@capacitor/core'
 import { createNativeBridge } from './native.js'
+import { createCoreHttp } from './coreHttp.js'
+import { createJmapTransport } from './jmap.js'
+import { createEwsTransport } from './ews/ews.js'
+import { autodiscover } from './ews/autodiscover.js'
+import { createPhoneOAuth } from './phoneOAuth.js'
 import { discover, splitAddress } from '../setup/discover.js'
+import { signInTest } from '../setup/signInTest.js'
 import { mxHosts, srvRecords } from '../setup/dnsMessage.js'
+import { stalwartDevDiscovery } from '../oauth/providers.js'
 import { MAIL_ERROR_CODES as E } from '../errors.js'
 
 /** The protocols the phone apps can use. */
-export const PHONE_PROTOCOLS = ['imap', 'pop3']
+export const PHONE_PROTOCOLS = ['imap', 'pop3', 'jmap', 'ews']
+/** Those the Rust core speaks; JMAP and EWS run here, over its HTTPS. */
+export const CORE_PROTOCOLS = ['imap', 'pop3']
+/** One HTTPS endpoint for everything: the account field holding it. */
+const HTTP_PROTOCOLS = { jmap: 'sessionUrl', ews: 'ewsUrl' }
 
 const FETCH_TIMEOUT = 6_000
 const MAX_BODY = 256 * 1024
@@ -26,6 +39,7 @@ const FAILED = JSON.stringify({
   ok: false,
   error: { code: E.PROTOCOL_ERROR, message: 'The mail core did not answer' },
 })
+const HOST = /^[A-Za-z0-9.:[\]-]{1,253}$/
 
 /**
  * The plugin as the core's JSON API (native.js `MailCore`).
@@ -43,6 +57,13 @@ export function corePlugin(plugin) {
     probeCertificate: (server) => reply(plugin.probeCertificate({ server })),
     test: (config) => reply(plugin.test({ config })),
     reachable: (server) => reply(plugin.reachable({ server })),
+    httpOpen: (options) => reply(plugin.httpOpen({ options })),
+    httpRequest: (httpId, request) => reply(plugin.httpRequest({ httpId, request })),
+    httpStream: (httpId, streamId, request) =>
+      reply(plugin.httpStream({ httpId, streamId, request })),
+    httpUnstream: (httpId, streamId) => reply(plugin.httpUnstream({ httpId, streamId })),
+    httpClose: (httpId) => reply(plugin.httpClose({ httpId })),
+    oauthExchange: (request) => reply(plugin.oauthExchange({ request })),
     onEvent: (listener) => {
       plugin.addListener('event', (event) => listener(event?.payload))
     },
@@ -76,46 +97,170 @@ export function phoneFetchText(http) {
 }
 
 /**
+ * A JMAP or EWS account's settings as the transports take them, validated as
+ * the desktop's main process does (sessions.js httpServer): https only, no
+ * credentials in the URL, host and port from it. Null if invalid.
+ */
+export function httpConfig(config) {
+  const field = HTTP_PROTOCOLS[config?.protocol]
+  const s = config?.incoming
+  if (!field || !s || typeof s[field] !== 'string' || s[field].length > 2048) return null
+  let url
+  try {
+    url = new URL(s[field])
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) return null
+  const host = url.hostname.replace(/^\[|\]$/g, '')
+  if (!HOST.test(host) || String(s.username ?? '').length > 320) return null
+  if (s.trustedCertificate != null && String(s.trustedCertificate).length >= 20_000) return null
+  return {
+    protocol: config.protocol,
+    incoming: {
+      [field]: url.href,
+      host,
+      port: Number(url.port || 443),
+      security: 'tls',
+      username: String(s.username ?? ''),
+      trustedCertificate: s.trustedCertificate || undefined,
+    },
+    outgoing: null,
+    // Providers offer OAuth for IMAP only.
+    auth: { method: 'password', password: String(config.auth?.password ?? '') },
+  }
+}
+
+/**
  * @param {object} [options]
  * @param {object} [options.plugin] The MailCore plugin (tests pass a fake).
  * @param {typeof CapacitorHttp} [options.http]
+ * @param {string} [options.platform] 'android' | 'ios'
+ * @param {() => object} [options.oauthClients] Client IDs baked into the build.
+ * @param {() => boolean} [options.devOAuth] Development sign-in asked for.
  */
 export function createPhoneMail({
   plugin = registerPlugin('MailCore'),
   http = CapacitorHttp,
+  platform = 'android',
+  oauthClients = () => ({}),
+  devOAuth = () => false,
 } = {}) {
   const bridge = createNativeBridge(corePlugin(plugin))
+  const oauth = createPhoneOAuth({
+    plugin,
+    bridge,
+    platform,
+    clients: oauthClients,
+    devRequested: devOAuth,
+  })
   const resolve = (name, type) => plugin.resolve({ name, type }).catch(() => null)
+  const resolveSrv = async (name) => srvRecords(await resolve(name, 'SRV'))
+  const publicHttp = createCoreHttp(bridge)
   const net = {
     fetchText: phoneFetchText(http),
     reachable: async (server) => (await bridge.reachable(server))?.value === true,
-    resolveSrv: async (name) => srvRecords(await resolve(name, 'SRV')),
+    resolveSrv,
     resolveMx: async (domain) => mxHosts(await resolve(domain, 'MX')),
+    // An HTTPS endpoint exists (answers with anything but 404).
+    exists: async (url) => {
+      try {
+        const response = await publicHttp.request({ method: 'GET', url })
+        return response.status !== 404 && response.status < 500
+      } catch {
+        return false
+      } finally {
+        publicHttp.close()
+      }
+    },
   }
-  const unsupported = (what) => ({ ok: false, error: { code: E.UNSUPPORTED, message: what } })
+  const fail = (code, message) => ({ ok: false, error: { code, message } })
+
+  /** A JMAP or EWS transport, in the page, over the core's HTTPS. */
+  function createHttpTransport(config) {
+    const clean = httpConfig(config)
+    if (!clean) return null
+    const transportHttp = createCoreHttp(bridge, clean.incoming)
+    return clean.protocol === 'jmap'
+      ? createJmapTransport(clean, { http: transportHttp })
+      : createEwsTransport(clean, { http: transportHttp })
+  }
 
   return {
     ...bridge,
     protocols: PHONE_PROTOCOLS,
+    createHttpTransport,
 
-    /** Sign in to both servers and out again (IMAP and POP3 here). */
-    test: (config) =>
-      PHONE_PROTOCOLS.includes(config?.protocol)
-        ? bridge.test(config)
-        : Promise.resolve(unsupported(`${config?.protocol} is not on phones yet`)),
+    /** IMAP and POP3 sessions in the core; an OAuth account's provider settings added. */
+    open: async (config) => bridge.open({ ...config, auth: await oauth.complete(config?.auth) }),
+
+    /** Sign in to both servers and out again, as the desktop's mail:test does. */
+    async test(config) {
+      if (CORE_PROTOCOLS.includes(config?.protocol)) {
+        const reply = await bridge.test({ ...config, auth: await oauth.complete(config.auth) })
+        // A refresh token rotated during the test: keep the rest of the sign-in.
+        if (reply?.ok && reply.value?.credentials)
+          reply.value.credentials = {
+            ...config.auth,
+            refreshToken: reply.value.credentials.refreshToken,
+          }
+        return reply
+      }
+      const transport = createHttpTransport(config)
+      if (!transport) return fail(E.PROTOCOL_ERROR, 'Invalid account configuration')
+      return { ok: true, value: await signInTest(transport) }
+    },
 
     /** Find an address's servers, as the desktop's mail:discover does. */
     async discover(email) {
       if (typeof email !== 'string' || email.length > 320 || !splitAddress(email))
-        return { ok: false, error: { code: E.PROTOCOL_ERROR, message: 'Not an email address' } }
+        return fail(E.PROTOCOL_ERROR, 'Not an email address')
       try {
+        if (/@example\.org$/i.test(email) && (await oauth.devEnabled()))
+          return { ok: true, value: stalwartDevDiscovery(email.toLowerCase(), oauth.devHost) }
         return { ok: true, value: await discover(email, net) }
       } catch (error) {
-        return {
-          ok: false,
-          error: { code: error?.code ?? E.PROTOCOL_ERROR, message: String(error?.message ?? '') },
-        }
+        return fail(error?.code ?? E.PROTOCOL_ERROR, String(error?.message ?? ''))
       }
     },
+
+    /** Exchange Autodiscover, as the desktop's mail:autodiscover does. */
+    async autodiscover(request) {
+      const { email, username, password, trustedCertificate } = request ?? {}
+      if (
+        typeof email !== 'string' ||
+        email.length > 320 ||
+        !/^[^@\s]+@[A-Za-z0-9.-]+$/.test(email) ||
+        typeof username !== 'string' ||
+        username.length > 320 ||
+        typeof password !== 'string' ||
+        password.length > 1024 ||
+        (trustedCertificate != null &&
+          (typeof trustedCertificate !== 'string' || trustedCertificate.length > 20_000))
+      )
+        return fail(E.PROTOCOL_ERROR, 'Invalid request')
+      const autodiscoverHttp = createCoreHttp(bridge, { trustedCertificate })
+      try {
+        return {
+          ok: true,
+          value: await autodiscover(
+            { email, username, password },
+            { http: autodiscoverHttp, resolveSrv },
+          ),
+        }
+      } catch (error) {
+        return fail(error?.code ?? E.PROTOCOL_ERROR, String(error?.message ?? ''))
+      } finally {
+        autodiscoverHttp.close()
+      }
+    },
+
+    /** Which providers this build can sign in with. */
+    async oauthProviders() {
+      const list = await oauth.providers()
+      return { ok: true, value: Object.values(list).map(({ id, name }) => ({ id, name })) }
+    },
+
+    oauthSignIn: (request) => oauth.signIn(request),
   }
 }

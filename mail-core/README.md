@@ -27,6 +27,8 @@ src/
 ├── imap.rs          The IMAP transport (async-imap), with IDLE
 ├── pop3.rs          The POP3 transport
 ├── smtp.rs          Sending over SMTP submission
+├── http.rs          HTTPS for the page's JMAP and EWS transports
+├── oauth.rs         Access tokens from refresh tokens; the sign-in code exchange
 ├── message.rs       Envelopes, previews and body structure (mail-parser)
 ├── utf7.rs          Modified UTF-7 folder names
 └── bin/
@@ -92,5 +94,15 @@ cd native && xcodebuild test -scheme NumoriMailNative -destination 'platform=iOS
 - Only allowlisted methods can be called on a session, and the configuration
   is validated before anything connects. Credentials are never logged or
   included in errors.
-- OAuth accounts pass an access token the app obtained. The core does not
-  refresh tokens yet.
+- OAuth accounts give the core their refresh token. Access tokens are made
+  and kept here, shared by the account's sessions, refreshed before they
+  expire, and renewed once when a server refuses one; a rotated refresh
+  token goes back to the app as a `credentials` event. The page never sees
+  an access token: the code from the sign-in browser is exchanged here too.
+  Token endpoints are fixed per provider (only the development Stalwart's
+  can be given, and only on a loopback address).
+- HTTPS (`http.rs`) is for the JavaScript JMAP and EWS transports, which run
+  in the page on the phones: https only, the same verified or pinned TLS as
+  IMAP, `via` to reach a server by another address without relaxing its
+  name, and `channel`s that keep one connection each, for NTLM. Responses
+  carry the certificate's RFC 5929 hash for NTLM's channel binding.

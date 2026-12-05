@@ -5,8 +5,8 @@
  *   ─────────  ──────────────────  ────────────────────  ───────────
  *   imap       IPC → imapflow      Rust core (plugin)    —
  *   pop3       IPC → POP3 client   Rust core (plugin)    —
- *   jmap       IPC → jmap.js       next                  —
- *   ews        IPC → ews/ews.js    next                  —
+ *   jmap       IPC → jmap.js       jmap.js, core HTTPS   —
+ *   ews        IPC → ews/ews.js    ews.js, core HTTPS    —
  *   mock       —                   —                     sample servers
  *
  * Platforms add their implementation here as they land. Until then an
@@ -19,7 +19,7 @@ import { createSampleTransport } from './samples.js'
 import { createIpcTransport } from './ipc.js'
 import { storeCredentials } from '../credentials.js'
 import { Capacitor } from '@capacitor/core'
-import { createPhoneMail, PHONE_PROTOCOLS } from './capacitor.js'
+import { createPhoneMail, CORE_PROTOCOLS } from './capacitor.js'
 
 /** Protocol → async (account) => MailTransport | null. Platforms register here. */
 const factories = new Map()
@@ -40,16 +40,26 @@ if (electronMail) {
 }
 
 // Android and iOS: IMAP and POP3 in the Rust mail core, behind the MailCore
-// plugin. Signing in with a provider needs the phones' own OAuth flow, which
-// is not there yet, so those accounts say so instead of failing to sign in.
-const phoneMail = !electronMail && Capacitor.isNativePlatform() ? createPhoneMail() : null
+// plugin; JMAP and EWS in the page, over the core's HTTPS (capacitor.js).
+const phoneMail =
+  !electronMail && Capacitor.isNativePlatform()
+    ? createPhoneMail({
+        platform: Capacitor.getPlatform(),
+        // Client IDs baked into the build (nuxt.config.ts runtimeConfig.public.oauth).
+        oauthClients: () => globalThis.__NUXT__?.config?.public?.oauth ?? {},
+        // Development sign-in with the local Stalwart (debug builds only, checked natively).
+        devOAuth: () => globalThis.localStorage?.getItem('numori-dev-oauth') === 'stalwart',
+      })
+    : null
 if (phoneMail) {
-  for (const protocol of PHONE_PROTOCOLS)
-    factories.set(protocol, async (account) => {
-      if (account.auth?.method === 'oauth2')
-        throw new MailError(E.UNSUPPORTED, 'Signing in with the provider is not on phones yet')
-      return createIpcTransport(phoneMail, account)
-    })
+  for (const protocol of CORE_PROTOCOLS)
+    factories.set(protocol, async (account) =>
+      createIpcTransport(phoneMail, account, {
+        onCredentials: (auth) => storeCredentials(account.id, auth),
+      }),
+    )
+  for (const protocol of ['jmap', 'ews'])
+    factories.set(protocol, async (account) => phoneMail.createHttpTransport(account))
 }
 
 /** The platform's mail bridge, for things beyond transports (certificate probes). */

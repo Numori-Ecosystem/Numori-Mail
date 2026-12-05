@@ -3,6 +3,7 @@
 //! message bytes.
 
 use crate::error::{code, MailError, Result};
+use crate::oauth;
 use base64::Engine;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -31,12 +32,81 @@ pub struct Server {
 pub enum Auth {
     #[serde(rename = "password")]
     Password { password: String },
-    /// An access token the app obtained (OAuth: XOAUTH2 / OAUTHBEARER).
-    #[serde(rename = "oauth2")]
+    /// OAuth (XOAUTH2 / OAUTHBEARER): the account's refresh token and its
+    /// provider, from which access tokens are made here (oauth.rs); or, in
+    /// tests, a fixed access token.
+    #[serde(rename = "oauth2", rename_all = "camelCase")]
     OAuth2 {
-        #[serde(rename = "accessToken")]
-        access_token: String,
+        #[serde(default)]
+        access_token: Option<String>,
+        #[serde(default)]
+        refresh_token: Option<String>,
+        #[serde(default)]
+        provider: Option<String>,
+        #[serde(default)]
+        client_id: Option<String>,
+        #[serde(default)]
+        client_secret: Option<String>,
+        #[serde(default)]
+        token_url: Option<String>,
+        #[serde(default)]
+        trusted_certificate: Option<String>,
+        /// Told when the provider rotates the refresh token.
+        #[serde(skip)]
+        rotate: Option<oauth::Rotate>,
     },
+}
+
+impl Auth {
+    fn provider(&self) -> Result<Option<(oauth::Provider, String)>> {
+        match self {
+            Auth::OAuth2 { access_token: None, refresh_token, provider, client_id, client_secret, token_url, trusted_certificate, .. } => {
+                let refresh = refresh_token
+                    .as_deref()
+                    .filter(|t| !t.is_empty() && t.len() <= 8192)
+                    .ok_or_else(|| MailError::new(code::PROTOCOL_ERROR, "Invalid account configuration"))?;
+                let provider = oauth::Provider::new(
+                    provider.as_deref().unwrap_or(""),
+                    client_id.as_deref(),
+                    client_secret.as_deref(),
+                    token_url.as_deref(),
+                    trusted_certificate.as_deref(),
+                )?;
+                Ok(Some((provider, refresh.to_string())))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether a refused token can be replaced by a fresh one.
+    pub fn refreshable(&self) -> bool {
+        matches!(self, Auth::OAuth2 { access_token: None, .. })
+    }
+
+    /// An access token to sign in with; `renew` skips the cached one.
+    pub async fn bearer(&self, renew: bool) -> Result<String> {
+        match self {
+            Auth::OAuth2 { access_token: Some(token), .. } => Ok(token.clone()),
+            Auth::OAuth2 { rotate, .. } => {
+                let (provider, refresh) = self.provider()?.expect("an OAuth account");
+                oauth::access_token(&provider, &refresh, renew, rotate.as_ref()).await
+            }
+            Auth::Password { .. } => Err(MailError::new(code::AUTH_FAILED, "Not an OAuth account")),
+        }
+    }
+
+    /// The server refused the current access token.
+    pub fn invalidate(&self) {
+        if let Auth::OAuth2 { access_token: None, refresh_token: Some(refresh), .. } = self {
+            oauth::invalidate(refresh);
+        }
+    }
+
+    pub fn set_rotate(&mut self, listener: oauth::Rotate) {
+        if let Auth::OAuth2 { rotate, .. } = self {
+            *rotate = Some(listener);
+        }
+    }
 }
 
 impl std::fmt::Debug for Auth {
@@ -84,6 +154,16 @@ impl AccountConfig {
         check_server(&config.incoming)?;
         if let Some(out) = &config.outgoing {
             check_server(out)?;
+        }
+        if let Auth::OAuth2 { access_token, .. } = &config.auth {
+            // Providers offer OAuth for IMAP and SMTP.
+            if config.protocol != "imap" {
+                return Err(MailError::new(code::PROTOCOL_ERROR, "Invalid account configuration"));
+            }
+            if access_token.as_ref().is_some_and(|t| t.is_empty() || t.len() > 8192) {
+                return Err(MailError::new(code::PROTOCOL_ERROR, "Invalid account configuration"));
+            }
+            config.auth.provider()?;
         }
         Ok(config)
     }

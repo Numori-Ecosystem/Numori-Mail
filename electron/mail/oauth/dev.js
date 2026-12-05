@@ -10,6 +10,7 @@
  */
 import { createHttp } from '../http.js'
 import { probeCertificate } from '../certificate.js'
+import { stalwartDevDiscovery as sharedDiscovery } from '../../../app/mail/oauth/providers.js'
 
 const BASE = 'https://127.0.0.1:10443'
 const SCOPE = 'openid offline_access urn:ietf:params:oauth:scope:mail'
@@ -46,24 +47,4 @@ export async function stalwartDevProvider() {
 }
 
 /** What discovery returns for example.org while the development sign-in is on. */
-export function stalwartDevDiscovery(email) {
-  return {
-    source: 'provider',
-    protocol: 'imap',
-    provider: {
-      id: 'stalwart-dev',
-      name: 'Stalwart (development)',
-      auth: 'oauth',
-      oauth: 'stalwart',
-      guide: null,
-      enableImap: false,
-      savesSent: false,
-    },
-    incoming: { host: '127.0.0.1', port: 10993, security: 'tls', username: email },
-    outgoing: { host: '127.0.0.1', port: 10465, security: 'tls', username: email },
-    oauthOffered: true,
-    jmap: null,
-    jmapVia: null,
-    exchange: false,
-  }
-}
+export const stalwartDevDiscovery = (email) => sharedDiscovery(email, '127.0.0.1')

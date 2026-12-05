@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { corePlugin, createPhoneMail, phoneFetchText } from '../capacitor.js'
+import { corePlugin, createPhoneMail, httpConfig, phoneFetchText } from '../capacitor.js'
 
 /** A MailCore plugin answering like the native one: `{ reply }` with the core's JSON. */
 function fakePlugin(overrides = {}) {
@@ -40,8 +40,9 @@ describe('the phone mail bridge', () => {
     const mail = createPhoneMail({ plugin, http: {} })
     const events = []
     mail.onEvent((event) => events.push(event))
-    plugin.listeners[0]({ payload: '{"sessionId":"s","type":"close"}' })
-    plugin.listeners[0]({ payload: 'not json' })
+    const emit = (event) => plugin.listeners.forEach((listener) => listener(event))
+    emit({ payload: '{"sessionId":"s","type":"close"}' })
+    emit({ payload: 'not json' })
     expect(events).toEqual([{ sessionId: 's', type: 'close' }])
   })
 
@@ -54,14 +55,31 @@ describe('the phone mail bridge', () => {
     expect(reply.error.code).toBe('PROTOCOL_ERROR')
   })
 
-  it('tests IMAP and POP3, and says the others are not here yet', async () => {
+  it('tests IMAP and POP3 in the core, and refuses an invalid JMAP or EWS address', async () => {
     const plugin = fakePlugin()
     const mail = createPhoneMail({ plugin, http: {} })
-    expect((await mail.test({ protocol: 'pop3' })).ok).toBe(true)
-    const jmap = await mail.test({ protocol: 'jmap' })
-    expect(jmap).toMatchObject({ ok: false, error: { code: 'UNSUPPORTED' } })
+    expect((await mail.test({ protocol: 'pop3', auth: { method: 'password' } })).ok).toBe(true)
+    const jmap = await mail.test({ protocol: 'jmap', incoming: { sessionUrl: 'http://x/jmap' } })
+    expect(jmap).toMatchObject({ ok: false, error: { code: 'PROTOCOL_ERROR' } })
     expect(plugin.test).toHaveBeenCalledTimes(1)
-    expect(mail.protocols).toEqual(['imap', 'pop3'])
+    expect(mail.protocols).toEqual(['imap', 'pop3', 'jmap', 'ews'])
+  })
+
+  it('checks JMAP and EWS addresses as the desktop does', () => {
+    const ok = httpConfig({
+      protocol: 'ews',
+      incoming: {
+        ewsUrl: 'https://mail.example.net:8443/EWS/Exchange.asmx',
+        username: 'ana',
+        host: 'other',
+      },
+      auth: { method: 'password', password: 'pw' },
+    })
+    expect(ok.incoming).toMatchObject({ host: 'mail.example.net', port: 8443, security: 'tls' })
+    expect(ok.outgoing).toBeNull()
+    for (const url of ['http://mail.example.net/EWS', 'https://u:p@mail.example.net/', 'not a url'])
+      expect(httpConfig({ protocol: 'ews', incoming: { ewsUrl: url } })).toBeNull()
+    expect(httpConfig({ protocol: 'imap', incoming: {} })).toBeNull()
   })
 
   it('discovers servers with the phone DNS, probes and HTTP', async () => {

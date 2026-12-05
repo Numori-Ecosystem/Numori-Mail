@@ -57,10 +57,21 @@ export function tlsServerEndPoint(raw) {
 export function createHttp(server) {
   /** channel → agent with one kept-alive socket */
   const agents = new Map()
+  // No TLS session resumption on a channel: a resumed session has no peer
+  // certificate to read, and NTLM's channel binding needs it, so a channel
+  // that reconnected would sign in unbound and Exchange would refuse it.
   const agentFor = (channel) => {
     if (!channel) return undefined
     if (!agents.has(channel))
-      agents.set(channel, new https.Agent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1 }))
+      agents.set(
+        channel,
+        new https.Agent({
+          keepAlive: true,
+          maxSockets: 1,
+          maxFreeSockets: 1,
+          maxCachedSessions: 0,
+        }),
+      )
     return agents.get(channel)
   }
 
@@ -137,10 +148,11 @@ export function createHttp(server) {
 
     /**
      * A long-lived response read as it arrives (server-sent events, EWS
-     * streaming notifications). `onEnd(error)` gets a MailError with
-     * `details.status` when the server refused it.
+     * streaming notifications). `onOpen()` when the server accepts it;
+     * `onEnd(error)` gets a MailError with `details.status` when the server
+     * refused it.
      */
-    stream({ method = 'GET', url, headers = {}, body, onData, onEnd, via, channel }) {
+    stream({ method = 'GET', url, headers = {}, body, onData, onEnd, onOpen, via, channel }) {
       let ended = false
       const end = (error) => {
         if (ended) return
@@ -164,6 +176,7 @@ export function createHttp(server) {
               )
               return
             }
+            onOpen?.()
             res.setEncoding('utf8')
             res.on('data', onData)
             res.on('end', () => end())

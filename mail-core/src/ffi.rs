@@ -79,4 +79,28 @@ impl MailCore {
     pub async fn reachable(&self, server: String) -> String {
         self.run(|s| async move { s.reachable(&server).await }).await
     }
+
+    pub async fn http_open(&self, options: String) -> String {
+        self.run(|s| async move { s.http_open(&options).await }).await
+    }
+
+    pub async fn http_request(&self, http_id: String, request: String) -> String {
+        self.run(|s| async move { s.http_request(&http_id, &request).await }).await
+    }
+
+    pub async fn http_stream(&self, http_id: String, stream_id: String, request: String) -> String {
+        self.run(|s| async move { s.http_stream(&http_id, &stream_id, &request).await }).await
+    }
+
+    pub async fn http_unstream(&self, http_id: String, stream_id: String) -> String {
+        self.run(|s| async move { s.http_unstream(&http_id, &stream_id).await }).await
+    }
+
+    pub async fn http_close(&self, http_id: String) -> String {
+        self.run(|s| async move { s.http_close(&http_id).await }).await
+    }
+
+    pub async fn oauth_exchange(&self, request: String) -> String {
+        self.run(|s| async move { s.oauth_exchange(&request).await }).await
+    }
 }

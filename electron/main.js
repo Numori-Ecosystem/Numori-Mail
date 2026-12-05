@@ -155,12 +155,7 @@ handle('mail:test', async (_owner, rawConfig) => {
     let rotated = null
     const live = withTokens(config, tokens, (refreshToken) => (rotated = refreshToken))
     const value = await testAccount(live, factory)
-    if (rotated)
-      value.credentials = {
-        method: 'oauth2',
-        provider: config.auth.provider,
-        refreshToken: rotated,
-      }
+    if (rotated) value.credentials = { ...config.auth, refreshToken: rotated }
     return { ok: true, value }
   } catch (error) {
     return { ok: false, error: { code: error.code ?? 'PROTOCOL_ERROR', message: error.message } }
@@ -203,7 +198,12 @@ handle('mail:oauthSignIn', async (owner, request) => {
     return {
       ok: true,
       value: {
-        auth: { method: 'oauth2', provider: provider.id, refreshToken: result.refreshToken },
+        auth: {
+          method: 'oauth2',
+          provider: provider.id,
+          refreshToken: result.refreshToken,
+          clientId: provider.clientId,
+        },
         email: result.email,
       },
     }
