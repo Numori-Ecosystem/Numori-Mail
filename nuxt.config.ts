@@ -120,6 +120,8 @@ export default defineNuxtConfig({
         'mdi:arrow-down',
         'mdi:arrow-expand',
         'mdi:arrow-left',
+        'mdi:bell-off-outline',
+        'mdi:bell-outline',
         'mdi:block-helper',
         'mdi:bridge',
         'mdi:broom',

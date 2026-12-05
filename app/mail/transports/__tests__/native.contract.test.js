@@ -221,6 +221,39 @@ if (!ready) {
       expect(refused.error.message).toMatch(/Refused/)
     })
 
+    it('checks an inbox for new mail in the background, from a known point', async () => {
+      const u = user('contract-j')
+      const config = account('imap', u)
+      // First check: only where the inbox stands; what is there is not news.
+      const first = await bridge.checkInbox(config, { path: 'INBOX' })
+      expect(first.ok, JSON.stringify(first)).toBe(true)
+      expect(first.value.messages).toEqual([])
+      expect(first.value.state.uidNext).toBeGreaterThan(0)
+      expect(await bridge.checkInbox(config, first.value.state)).toMatchObject({
+        value: { messages: [] },
+      })
+      const c = await raw(u)
+      try {
+        await c.append('INBOX', Buffer.from(sampleMessage(80, { subject: 'Background one' })))
+        await c.append('INBOX', Buffer.from(sampleMessage(81, { subject: 'Background two' })))
+      } finally {
+        await c.logout()
+      }
+      const next = await bridge.checkInbox(config, first.value.state)
+      expect(next.value.messages.map((m) => m.subject)).toEqual([
+        'Background two',
+        'Background one',
+      ])
+      expect(next.value.state.uidNext).toBe(first.value.state.uidNext + 2)
+      // A changed UIDVALIDITY starts over rather than reporting everything.
+      const reset = await bridge.checkInbox(config, { ...first.value.state, uidValidity: '1' })
+      expect(reset.value.messages).toEqual([])
+      const wrong = await bridge.checkInbox(account('imap', u, 'nope'), first.value.state)
+      expect(wrong.error.code).toBe('AUTH_FAILED')
+      const pop = await bridge.checkInbox(account('pop3', u), { path: 'INBOX' })
+      expect(pop.error.code).toBe('UNSUPPORTED')
+    })
+
     it('tells account discovery which ports answer', async () => {
       const probe = (port, security) => bridge.reachable({ host: STALWART.host, port, security })
       expect(await probe(STALWART.ports.imap, 'tls')).toEqual({ ok: true, value: true })

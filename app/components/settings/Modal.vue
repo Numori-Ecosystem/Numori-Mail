@@ -67,6 +67,7 @@
         <div v-show="!isMobile || active" ref="panelRef" class="min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-white dark:bg-gray-925">
           <SettingsNumoriAccount v-if="active === 'numori'" @sign-in="emit('sign-in', $event)" />
           <SettingsGeneral v-else-if="active === 'general'" @show-shortcuts="emit('show-shortcuts')" />
+          <SettingsNotifications v-else-if="active === 'notifications'" :accounts="accounts" />
           <SettingsReading v-else-if="active === 'reading'" />
           <SettingsWriting v-else-if="active === 'writing'" />
           <SettingsAccounts
@@ -112,6 +113,7 @@ const sections = computed(() => [
   { id: 'numori', icon: 'mdi:account-circle-outline', keywords: 'numori account sign in register password sync plan google sessions devices delete' },
   { id: 'general', icon: 'mdi:tune-variant', keywords: 'theme dark light appearance default mail app mailto shortcuts keyboard' },
   { id: 'accounts', icon: 'mdi:account-multiple-outline', keywords: 'account identity alias signature password server remove colour name' },
+  { id: 'notifications', icon: 'mdi:bell-outline', keywords: 'notifications alerts new mail lock screen preview sound badge' },
   { id: 'reading', icon: 'mdi:email-open-outline', keywords: 'read mark remote images content privacy tracking senders' },
   { id: 'writing', icon: 'mdi:pencil-outline', keywords: 'send undo delay attachment check compose' },
   { id: 'about', icon: 'mdi:information-outline', keywords: 'version licence about privacy' },

@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import MailCorePlugin
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,7 +8,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // The background check for new mail; iOS requires it registered before
+        // launching finishes.
+        Background.register()
         return true
     }
 

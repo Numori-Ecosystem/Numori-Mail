@@ -52,6 +52,9 @@ async fn main() {
                 "httpUnstream" => sessions.http_unstream(&arg(0), &arg(1)).await,
                 "httpClose" => sessions.http_close(&arg(0)).await,
                 "oauthExchange" => sessions.oauth_exchange(&arg(0)).await,
+                "checkInbox" => sessions.check_inbox(&arg(0), &arg(1)).await,
+                "backgroundRun" => numori_mail_core::background::run(&arg(0)).await.to_string(),
+                "backgroundMerge" => numori_mail_core::background::merge(&arg(0), &arg(1)),
                 _ => r#"{"ok":false,"error":{"code":"PROTOCOL_ERROR","message":"Unknown op"}}"#.to_string(),
             };
             write(json!({ "id": id, "reply": reply }).to_string());

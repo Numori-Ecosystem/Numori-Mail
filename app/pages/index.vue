@@ -335,7 +335,7 @@ import {
 import { addDevStalwartAccount } from '~/mail/transports/devStalwart.js'
 import { ownAddresses, replyRecipients } from '~/mail/compose.js'
 import { foldersFor, serverCriteria } from '~/mail/search.js'
-import { phoneAppBridge } from '~/utils/phoneApp.js'
+import { onNotificationOpen, phoneAppBridge } from '~/utils/phoneApp.js'
 
 const { t } = useI18n()
 const colorMode = useColorMode()
@@ -805,10 +805,44 @@ onMounted(async () => {
 })
 
 // ── Accounts ──
+// ── Notifications ──
+// New mail shows a notification while the app is in the background; one
+// opens its message, a summary its account's inbox.
+const notifications = useNotifications()
+const backgroundChecks = useBackgroundChecks()
+
+async function openTarget({ accountId, messageId }) {
+  settingsOpen.value = false
+  setupOpen.value = false
+  await until(() => mailbox.folders.value.some((f) => f.accountId === accountId))
+    .toBe(true, { timeout: 5000 })
+    .catch(() => {})
+  const inbox = mailbox.folders.value.find((f) => f.accountId === accountId && f.role === 'inbox')
+  if (inbox) onSelectView({ type: 'folder', folderId: inbox.id })
+  if (!messageId) return
+  await until(() => mailbox.messages.value.some((m) => m.id === messageId))
+    .toBe(true, { timeout: 5000 })
+    .catch(() => {})
+  if (isWide.value) mailbox.select(messageId)
+  else openOnMobile(messageId)
+}
+
+onMounted(() => {
+  notifications.start({ accounts: mailbox.accounts, open: openTarget })
+  // Phones: new mail is checked for while the app is closed, too.
+  backgroundChecks.start({ accounts: mailbox.accounts })
+  onNotificationOpen(openTarget)
+})
+
 const setupOpen = ref(false)
 
 function onAccountAdded(account) {
   setupOpen.value = false
+  // The phones ask before showing notifications; the first account is when
+  // there is something to be notified about.
+  notifications.permission().then((state) => {
+    if (state === 'prompt' && notifications.enabled.value) notifications.request()
+  })
   toast.show(t('setup.added', { name: account.name }), { type: 'success', icon: 'mdi:check-circle-outline' })
 }
 

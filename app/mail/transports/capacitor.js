@@ -26,6 +26,10 @@ import { mxHosts, srvRecords } from '../setup/dnsMessage.js'
 import { stalwartDevDiscovery } from '../oauth/providers.js'
 import { MAIL_ERROR_CODES as E } from '../errors.js'
 
+let registered = null
+/** The MailCore plugin, registered once for the app. */
+export const mailCorePlugin = () => (registered ??= registerPlugin('MailCore'))
+
 /** The protocols the phone apps can use. */
 export const PHONE_PROTOCOLS = ['imap', 'pop3', 'jmap', 'ews']
 /** Those the Rust core speaks; JMAP and EWS run here, over its HTTPS. */
@@ -64,6 +68,7 @@ export function corePlugin(plugin) {
     httpUnstream: (httpId, streamId) => reply(plugin.httpUnstream({ httpId, streamId })),
     httpClose: (httpId) => reply(plugin.httpClose({ httpId })),
     oauthExchange: (request) => reply(plugin.oauthExchange({ request })),
+    checkInbox: (config, state) => reply(plugin.checkInbox({ config, state })),
     onEvent: (listener) => {
       plugin.addListener('event', (event) => listener(event?.payload))
     },
@@ -140,7 +145,7 @@ export function httpConfig(config) {
  * @param {() => boolean} [options.devOAuth] Development sign-in asked for.
  */
 export function createPhoneMail({
-  plugin = registerPlugin('MailCore'),
+  plugin = mailCorePlugin(),
   http = CapacitorHttp,
   platform = 'android',
   oauthClients = () => ({}),
@@ -254,6 +259,9 @@ export function createPhoneMail({
         autodiscoverHttp.close()
       }
     },
+
+    /** An account's sign-in as the core needs it (provider settings added). */
+    completeAuth: (auth) => oauth.complete(auth),
 
     /** Which providers this build can sign in with. */
     async oauthProviders() {

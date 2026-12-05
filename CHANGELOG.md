@@ -354,6 +354,32 @@ Notable changes to Numori Mail. The format follows
     the WebViews ignore downloads.
   - Android: Numori Mail is offered for `mailto:` links and other apps'
     "send email", which open the composer.
+- **New-mail notifications, made on the device.** Nothing goes through a
+  server: the app notices new mail as it syncs, and so do the phones while
+  the app is closed.
+  - News is new, unread mail in an inbox, from someone else, dated in the
+    last two days and not notified before, so mail moved back into the
+    inbox or found after a long time offline does not ring. More than three
+    at once from one account become one summary. Nothing shows while the
+    app is in front.
+  - Settings → Notifications (this device only): on or off, whether they
+    show the sender and subject (off: "1 new message", for lock screens),
+    and which accounts.
+  - Clicking or tapping one opens its message; a summary opens the
+    account's inbox.
+  - Desktop: the system's notifications, from Electron's main process.
+  - Phones: native notifications; Android 13 and iOS ask permission when
+    the first account is added.
+  - Phones, app closed: Android checks every 15 minutes or so
+    (WorkManager), iOS when the system allows (background app refresh). The
+    Rust core signs in to each IMAP inbox, looks at what arrived since the
+    last check, and the same rules decide what to tell
+    (`mail-core/src/background.rs`). The accounts it checks are handed to
+    the native side encrypted (Android Keystore, iOS Keychain). The app and
+    the background check claim messages before telling them, so none is
+    told twice. JMAP and Exchange accounts are checked while the app runs.
+- Sync reports which messages each folder sync added (`newIds`), outside a
+  folder's first sync; the engine passes them to `onNewMail`.
 - Capacitor no longer logs plugin calls in debug builds: their arguments
   include account passwords and message contents.
 - `SETUP.md`: everything a release needs outside the repository, in order:

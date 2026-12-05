@@ -36,3 +36,27 @@ export function phoneAppBridge() {
     },
   }
 }
+
+/**
+ * A tapped new-mail notification (native/…/Notifier): a
+ * `mail.numori.app://open?account=…&message=…` link, which opened the app or
+ * arrived while it ran. `callback({ accountId, messageId })`.
+ */
+export function onNotificationOpen(callback) {
+  if (!Capacitor.isNativePlatform()) return
+  const handle = (url) => {
+    let parsed
+    try {
+      parsed = new URL(url)
+    } catch {
+      return
+    }
+    if (parsed.protocol !== 'mail.numori.app:' || parsed.hostname !== 'open') return
+    const accountId = parsed.searchParams.get('account')
+    if (accountId) callback({ accountId, messageId: parsed.searchParams.get('message') })
+  }
+  App.getLaunchUrl()
+    .then((launch) => launch?.url && handle(launch.url))
+    .catch(() => {})
+  App.addListener('appUrlOpen', ({ url }) => handle(url))
+}

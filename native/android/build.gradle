@@ -63,6 +63,8 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     // Custom Tabs, for signing in with a provider in the user's browser.
     implementation 'androidx.browser:browser:1.9.0'
+    // The background check for new mail, while the app is closed.
+    implementation 'androidx.work:work-runtime-ktx:2.11.2'
     testImplementation "junit:junit:$junitVersion"
 }
 

@@ -50,6 +50,8 @@ const PREFETCH_COUNT = 30
  * @param {import('dexie').Dexie} options.db
  * @param {(account: object) => Promise<import('./transport.js').MailTransport>} options.createTransport
  * @param {(accountId: string, status: { state: RunnerState, error: Error | null, lastSyncedAt: number | null }) => void} [options.onStatus]
+ * @param {(news: { accountId: string, path: string, ids: string[] }) => void} [options.onNewMail]
+ *   Messages a sync added to a folder, after its first sync (notifications).
  * @param {() => boolean} [options.isOnline]
  * @param {(fn: () => void, ms: number) => any} [options.setTimer] For tests.
  * @param {(id: any) => void} [options.clearTimer]
@@ -58,6 +60,7 @@ export function createSyncEngine({
   db,
   createTransport,
   onStatus = () => {},
+  onNewMail = () => {},
   isOnline = () => true,
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (id) => clearTimeout(id),
@@ -126,10 +129,20 @@ export function createSyncEngine({
       }
     }
 
+    /** Tell the app about messages a sync added (not a folder's first sync). */
+    function announce(path, result) {
+      if (!result?.newIds?.length || result.firstSync) return
+      try {
+        onNewMail({ accountId: account.id, path, ids: result.newIds })
+      } catch {
+        // A listener's failure is not a sync failure.
+      }
+    }
+
     async function syncFolders(paths) {
       for (const path of paths) {
         if (stopped || !sync) return
-        await sync.syncFolder(path)
+        announce(path, await sync.syncFolder(path))
       }
     }
 
@@ -188,6 +201,7 @@ export function createSyncEngine({
             pending.delete(path)
             enqueue(async () => {
               const result = await sync.syncFolder(path)
+              announce(path, result)
               lastSyncedAt = Date.now()
               onStatus(account.id, { state, error, lastSyncedAt })
               if (result.added) schedulePrefetch(Math.min(PREFETCH_COUNT, result.added + 5))
@@ -281,7 +295,11 @@ export function createSyncEngine({
       /** Sync one folder now (e.g. the user opened it). */
       syncFolder(path) {
         if (!sync) return Promise.resolve()
-        return enqueue(() => sync.syncFolder(path)).catch((err) => {
+        return enqueue(async () => {
+          const result = await sync.syncFolder(path)
+          announce(path, result)
+          return result
+        }).catch((err) => {
           fail(err)
           throw err
         })

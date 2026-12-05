@@ -17,6 +17,11 @@ Part of the [Numori ecosystem](https://numori.app). Licensed under the
   device and every account is already set up. Numori cannot read them.
 - **Nothing reads your mail.** Messages travel between this device and your mail
   server. Numori's servers never see them.
+- **Notifications from the device.** New mail is noticed by the app itself (and
+  on phones, by a background check while the app is closed), not pushed
+  through a server. They can leave out the sender and subject for lock screens.
+  On phones the background check covers IMAP accounts; JMAP and Exchange
+  notify while the app runs.
 
 ### Platforms
 

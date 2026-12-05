@@ -70,6 +70,7 @@ const parse = (text) => {
  * @property {(httpId: string, streamId: string) => Promise<string>} httpUnstream
  * @property {(httpId: string) => Promise<string>} httpClose
  * @property {(request: string) => Promise<string>} oauthExchange
+ * @property {(config: string, state: string) => Promise<string>} checkInbox
  * @property {(listener: (payload: string) => void) => void} onEvent
  */
 
@@ -98,6 +99,9 @@ export function createNativeBridge(core) {
     httpClose: async (httpId) => parse(await core.httpClose(httpId)),
     // The code from the browser, exchanged for tokens the core keeps.
     oauthExchange: async (request) => parse(await core.oauthExchange(JSON.stringify(request))),
+    // The background check for new mail (mail-core/src/check.rs).
+    checkInbox: async (config, state) =>
+      parse(await core.checkInbox(JSON.stringify(config), JSON.stringify(state))),
     onEvent: (listener) =>
       core.onEvent((payload) => {
         try {

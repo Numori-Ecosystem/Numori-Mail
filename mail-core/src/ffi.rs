@@ -100,6 +100,23 @@ impl MailCore {
         self.run(|s| async move { s.http_close(&http_id).await }).await
     }
 
+    /// The phones' background check: new mail in an IMAP inbox since `state`.
+    pub async fn check_inbox(&self, config: String, state: String) -> String {
+        self.run(|s| async move { s.check_inbox(&config, &state).await }).await
+    }
+
+    /// The whole background check: snapshot in, the updated snapshot, the
+    /// notifications to post and the app's updates out (background.rs).
+    pub async fn background_run(&self, snapshot: String) -> String {
+        let task = self.runtime.spawn(async move { crate::background::run(&snapshot).await.to_string() });
+        task.await.unwrap_or_else(|_| r#"{"snapshot":null,"notifications":[],"updates":{"notified":[],"credentials":[]},"errors":["stopped"]}"#.to_string())
+    }
+
+    /// A new snapshot from the app, merged with what the native side learned.
+    pub fn background_merge(&self, old: String, new: String) -> String {
+        crate::background::merge(&old, &new)
+    }
+
     pub async fn oauth_exchange(&self, request: String) -> String {
         self.run(|s| async move { s.oauth_exchange(&request).await }).await
     }

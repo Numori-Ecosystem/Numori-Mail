@@ -171,16 +171,19 @@ export function createAccountSync({ db, account, transport }) {
    * Bring one folder up to date.
    *
    * @param {string} path
-   * @returns {Promise<{ added: number, updated: number, removed: number }>}
+   * @returns {Promise<{ added: number, updated: number, removed: number, newIds: string[], firstSync: boolean }>}
+   *   `newIds`: the messages this sync added. `firstSync`: the folder had
+   *   never been synced (its messages are not news).
    */
   async function syncFolder(path) {
     const id = folderKey(account.id, path)
     let folder = await db.folders.get(id)
     if (!folder) throw new MailError(E.FOLDER_NOT_FOUND, `Folder ${path} is not cached`)
-    if (folder.selectable === false) return { added: 0, updated: 0, removed: 0 }
+    if (folder.selectable === false)
+      return { added: 0, updated: 0, removed: 0, newIds: [], firstSync: false }
 
     const status = await transport.status(path)
-    const result = { added: 0, updated: 0, removed: 0 }
+    const result = { added: 0, updated: 0, removed: 0, newIds: [], firstSync: false }
 
     // 1. UIDVALIDITY changed: the cached UIDs no longer name these messages.
     if (folder.uidValidity !== null && String(folder.uidValidity) !== String(status.uidValidity)) {
@@ -220,6 +223,8 @@ export function createAccountSync({ db, account, transport }) {
       .filter((e) => !cached.has(String(e.uid)) && !pending.removed.has(String(e.uid)))
       .map((e) => envelopeToRow(folder, e))
     result.added = newRows.length
+    result.newIds = newRows.map((r) => r.id)
+    result.firstSync = firstSync
 
     // 3 & 4. Flags, and vanished messages.
     let flagStates = []

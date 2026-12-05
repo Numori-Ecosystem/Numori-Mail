@@ -52,6 +52,7 @@ export function harnessPlugin(core, extras = {}) {
     httpUnstream: ({ httpId, streamId }) => reply(core.httpUnstream(httpId, streamId)),
     httpClose: ({ httpId }) => reply(core.httpClose(httpId)),
     oauthExchange: ({ request }) => reply(core.oauthExchange(request)),
+    checkInbox: ({ config, state }) => reply(core.checkInbox(config, state)),
     addListener: (event, listener) => {
       if (event === 'event') core.onEvent((payload) => listener({ payload }))
     },
@@ -93,6 +94,7 @@ export function startHarness() {
     httpUnstream: (id, streamId) => request('httpUnstream', id, streamId),
     httpClose: (id) => request('httpClose', id),
     oauthExchange: (req) => request('oauthExchange', req),
+    checkInbox: (config, state) => request('checkInbox', config, state),
     onEvent: (listener) => listeners.add(listener),
     stop: () => child.kill(),
   }

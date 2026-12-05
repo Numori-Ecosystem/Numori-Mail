@@ -475,6 +475,10 @@
         "label": "Accounts",
         "description": "Identities and signatures"
       },
+      "notifications": {
+        "label": "Notifications",
+        "description": "New mail on this device"
+      },
       "reading": {
         "label": "Reading",
         "description": "Read state and privacy"
@@ -586,7 +590,19 @@
       "licence": "Licence",
       "privacy": "Numori Mail talks to your mail servers directly from this device. Your mail, your contacts and your searches are stored only here, and nothing passes through Numori."
     },
-    "sectionsLabel": "Settings sections"
+    "sectionsLabel": "Settings sections",
+    "notifications": {
+      "description": "Notifications are made on this device, from the mail it fetches. Nothing goes through Numori’s servers.",
+      "newMail": "New mail",
+      "enabled": "Notify me of new mail",
+      "enabledHint": "In your inboxes, while Numori Mail is in the background.",
+      "preview": "Show the sender and subject",
+      "previewHint": "Off: notifications only say that mail came, so nothing shows on a locked screen.",
+      "accounts": "Accounts",
+      "denied": "Notifications for Numori Mail are turned off in your system’s settings. Turn them on there to see new mail.",
+      "unsupported": "Notifications are available in the desktop and phone apps.",
+      "private": "These settings are for this device only."
+    }
   },
   "account": {
     "title": "Numori account",
@@ -697,5 +713,9 @@
       "offline": "Offline. Changes sync when you reconnect.",
       "unreadable": "{count} synced account was encrypted with a different password and can’t be read here. Sign out and in again with your current password. | {count} synced accounts were encrypted with a different password and can’t be read here. Sign out and in again with your current password."
     }
+  },
+  "notifications": {
+    "newMail": "{count} new message | {count} new messages",
+    "channel": "New mail"
   }
 }

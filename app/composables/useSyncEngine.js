@@ -15,6 +15,8 @@ import { createTransport } from '~/mail/transports/index.js'
 
 let engine = null
 const statuses = ref({})
+/** Listeners for new mail (notifications). */
+const newMailListeners = new Set()
 
 export const useSyncEngine = (accounts) => {
   if (import.meta.client && !engine) {
@@ -24,6 +26,9 @@ export const useSyncEngine = (accounts) => {
       isOnline: () => navigator.onLine,
       onStatus: (accountId, status) => {
         statuses.value = { ...statuses.value, [accountId]: status }
+      },
+      onNewMail: (news) => {
+        for (const listener of newMailListeners) listener(news)
       },
     })
   }
@@ -53,6 +58,15 @@ export const useSyncEngine = (accounts) => {
     statuses,
     engine: () => engine,
     watchFolder: (folderId) => engine?.watchFolder(folderId),
+    /**
+     * Hear about messages a sync added (after a folder's first sync).
+     * @param {(news: { accountId: string, path: string, ids: string[] }) => void} listener
+     * @returns {() => void} Stop listening.
+     */
+    onNewMail: (listener) => {
+      newMailListeners.add(listener)
+      return () => newMailListeners.delete(listener)
+    },
     /** Check every account's server now; resolves when they have answered. */
     refresh: (options) => engine?.refreshAll(options) ?? Promise.resolve(),
     fetchBody: (messageId) => engine?.fetchBody(messageId),

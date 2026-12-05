@@ -258,6 +258,11 @@ means building again.
    synced end-to-end encrypted when the user has a Numori account), and the
    privacy policy URL.
 
+   The app asks for the notification permission (Android 13 and later) and
+   runs a periodic background check (WorkManager) for new mail; neither
+   needs a declaration in Play Console. Notifications are made on the
+   device, so the data-safety form does not change for them.
+
 The native libraries are built for 16 KB memory pages, which Google Play
 requires. The target SDK is 36.
 
@@ -275,6 +280,11 @@ requires. The target SDK is 36.
    screenshots, and the export compliance question: the app uses encryption,
    and only standard encryption (TLS), which is exempt.
 6. Test with TestFlight before submitting for review.
+
+The app uses background app refresh (`UIBackgroundModes: fetch`, task
+`mail.numori.app.check`) to check IMAP inboxes for new mail while closed. In
+App Review's notes, say so: it signs in to the user's own mail server and
+posts a local notification; nothing goes to Numori.
 
 The app asks for local network access, which self-hosted mail servers on a
 LAN need; the wording is in `ios/App/App/Info.plist`

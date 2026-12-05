@@ -13,7 +13,17 @@
  *     through the browser API, geolocation…) — anything the app needs is a
  *     deliberate IPC call, not a browser prompt a message could trigger.
  */
-import { app, BrowserWindow, shell, ipcMain, protocol, net, Menu, session } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  shell,
+  ipcMain,
+  protocol,
+  net,
+  Menu,
+  Notification,
+  session,
+} from 'electron'
 import { join, normalize } from 'node:path'
 import dns from 'node:dns/promises'
 import { readFileSync } from 'node:fs'
@@ -287,6 +297,47 @@ handle('app:setDefaultMailApp', (_owner, on) => {
       ? app.setAsDefaultProtocolClient('mailto')
       : app.removeAsDefaultProtocolClient('mailto')
   return { ok: done, value: { isDefault: app.isDefaultProtocolClient('mailto') } }
+})
+
+// ── New-mail notifications ───────────────────────────────────────────────
+// The page decides what to say (app/composables/useNotifications.js); the
+// system shows it. A click brings the window forward and tells the page which
+// message to open. Notifications are kept referenced until clicked or closed,
+// or a garbage-collected one would lose its click.
+const shown = new Map()
+const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '')
+const isKey = (value) => value == null || (typeof value === 'string' && value.length <= 1024)
+
+handle('app:notify', (owner, request) => {
+  const { id, title, body, accountId, messageId } = request ?? {}
+  if (
+    !Notification.isSupported() ||
+    !text(title, 200) ||
+    !isKey(id) ||
+    !isKey(accountId) ||
+    !isKey(messageId)
+  )
+    return { ok: false, error: { code: 'UNSUPPORTED', message: 'No notifications here' } }
+  shown.get(id)?.close()
+  const notification = new Notification({
+    title: text(title, 200),
+    body: text(body, 500),
+    silent: false,
+  })
+  const forget = () => shown.get(id) === notification && shown.delete(id)
+  notification.on('click', () => {
+    forget()
+    const win = BrowserWindow.getAllWindows().find((w) => w.webContents.id === owner)
+    if (!win || win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send('app:notificationClick', { accountId, messageId: messageId ?? null })
+  })
+  notification.on('close', forget)
+  shown.set(id, notification)
+  notification.show()
+  return { ok: true }
 })
 
 // ── Window ───────────────────────────────────────────────────────────────

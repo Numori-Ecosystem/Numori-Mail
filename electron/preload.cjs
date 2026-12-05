@@ -20,6 +20,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     isDefaultMailApp: () => ipcRenderer.invoke('app:isDefaultMailApp'),
     setDefaultMailApp: (on) => ipcRenderer.invoke('app:setDefaultMailApp', on === true),
+    /** Show a new-mail notification: `{ id, title, body, accountId, messageId }`. */
+    notify: (notification) => ipcRenderer.invoke('app:notify', notification),
+    onNotificationClick: (callback) => {
+      const listener = (_event, target) => callback(target)
+      ipcRenderer.on('app:notificationClick', listener)
+      return () => ipcRenderer.removeListener('app:notificationClick', listener)
+    },
   },
   mail: {
     open: (config) => ipcRenderer.invoke('mail:open', config),

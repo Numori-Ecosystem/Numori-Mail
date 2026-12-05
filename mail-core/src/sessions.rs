@@ -310,6 +310,13 @@ impl Sessions {
         reply(Ok(Value::Null))
     }
 
+    // ── Background check (phones) ──
+
+    /// IMAP inbox: anything new since `state`? (check.rs)
+    pub async fn check_inbox(&self, config_json: &str, state_json: &str) -> String {
+        reply(crate::check::check_inbox(config_json, state_json).await)
+    }
+
     // ── OAuth ──
 
     /// The code the browser brought back → `{ refreshToken, email }`.

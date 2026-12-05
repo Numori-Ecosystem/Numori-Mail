@@ -31,8 +31,22 @@ public class MailCorePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "httpClose", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "oauthExchange", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "buildInfo", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "buildInfo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "notify", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "notificationPermission", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestNotificationPermission", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setBackgroundChecks", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "claimNotified", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeBackgroundUpdates", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "runBackgroundCheck", returnType: CAPPluginReturnPromise)
     ]
+
+    override public func load() {
+        // Taps on new-mail notifications; another plugin's handler is left alone.
+        if bridge?.notificationRouter.localNotificationHandler == nil {
+            bridge?.notificationRouter.localNotificationHandler = Notifier.shared
+        }
+    }
 
     private static let failed =
         #"{"ok":false,"error":{"code":"PROTOCOL_ERROR","message":"The mail core failed"}}"#
@@ -156,6 +170,73 @@ public class MailCorePlugin: CAPPlugin, CAPBridgedPlugin {
         #else
         call.resolve(["debug": false])
         #endif
+    }
+
+    // ── Checking for new mail in the background (Background.swift) ──
+
+    /// `{ snapshot }`: what to check while the app is closed (null: nothing).
+    @objc func setBackgroundChecks(_ call: CAPPluginCall) {
+        let snapshot = call.getString("snapshot")
+        if let snapshot, snapshot.count > 2_000_000 {
+            call.reject("Snapshot too large")
+            return
+        }
+        let core = self.core
+        DispatchQueue.global(qos: .utility).async {
+            Background.setSnapshot(snapshot, core: core)
+            call.resolve()
+        }
+    }
+
+    /// `{ keys }` → `{ fresh }`: the keys nobody announced yet, now claimed.
+    @objc func claimNotified(_ call: CAPPluginCall) {
+        let keys = (call.getArray("keys") as? [String] ?? []).filter { !$0.isEmpty && $0.count <= 2048 }.prefix(500)
+        DispatchQueue.global(qos: .utility).async {
+            call.resolve(["fresh": Background.claim(Array(keys))])
+        }
+    }
+
+    /// `{ updates }`: what the background checks learned for the app, once.
+    @objc func takeBackgroundUpdates(_ call: CAPPluginCall) {
+        DispatchQueue.global(qos: .utility).async {
+            call.resolve(["updates": Background.takeUpdates()])
+        }
+    }
+
+    /// Run one background check now (as the system's refresh does): `{ result }`.
+    @objc func runBackgroundCheck(_ call: CAPPluginCall) {
+        let core = self.core
+        Task.detached {
+            call.resolve(["result": await Background.run(core: core)])
+        }
+    }
+
+    // ── New-mail notifications ──
+
+    /// `{ id, title, body, url, accountId? }`
+    @objc func notify(_ call: CAPPluginCall) {
+        let id = String((call.getString("id") ?? "").prefix(1024))
+        let title = String((call.getString("title") ?? "").prefix(200))
+        let body = String((call.getString("body") ?? "").prefix(500))
+        let url = call.getString("url") ?? ""
+        let group = call.getString("accountId")
+        guard !id.isEmpty, !title.isEmpty, url.hasPrefix("mail.numori.app://open?"), url.count <= 4096 else {
+            call.reject("Invalid notification")
+            return
+        }
+        Task {
+            let shown = await Notifier.show(id: id, title: title, body: body, url: url, group: group)
+            call.resolve(["shown": shown])
+        }
+    }
+
+    /// `{ state: 'granted' | 'denied' | 'prompt' }`
+    @objc func notificationPermission(_ call: CAPPluginCall) {
+        Task { call.resolve(["state": await Notifier.state()]) }
+    }
+
+    @objc func requestNotificationPermission(_ call: CAPPluginCall) {
+        Task { call.resolve(["state": await Notifier.request()]) }
     }
 
     /// `{ name, type: 'SRV' | 'MX' }` → `{ records }`: each answer's record

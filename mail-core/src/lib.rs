@@ -22,6 +22,8 @@ pub mod certificate;
 pub mod reachable;
 pub mod http;
 pub mod oauth;
+pub mod check;
+pub mod background;
 pub mod pop3;
 pub mod ffi;
 pub mod sessions;
