@@ -99,9 +99,9 @@
       </UiTooltip>
     </template>
 
-    <!-- The panes fill the viewport below the shell's 3.5rem top bar; the
-         panes scroll, not the page. -->
-    <div class="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col">
+    <!-- The panes fill the viewport below the shell's top bar (3.5rem, plus
+         the status bar on phones); the panes scroll, not the page. -->
+    <div class="flex h-[calc(100dvh-var(--ui-shell-header-height,3.5rem))] min-h-0 flex-col">
       <UiBanner
         :show="!online"
         color="neutral"
@@ -149,6 +149,7 @@
             @select="mailbox.select"
             @load-more="mailbox.loadMore"
             @contextmenu="openMenu"
+            @swipe="onSwipe"
           >
             <template v-if="checked.size" #actions>
               <MailActionBar
@@ -224,6 +225,7 @@
           @open="openOnMobile"
           @load-more="mailbox.loadMore"
           @contextmenu="openMenu"
+          @swipe="onSwipe"
         >
           <template v-if="checked.size" #actions>
             <MailActionBar
@@ -333,6 +335,7 @@ import {
 import { addDevStalwartAccount } from '~/mail/transports/devStalwart.js'
 import { ownAddresses, replyRecipients } from '~/mail/compose.js'
 import { foldersFor, serverCriteria } from '~/mail/search.js'
+import { phoneAppBridge } from '~/utils/phoneApp.js'
 
 const { t } = useI18n()
 const colorMode = useColorMode()
@@ -449,7 +452,42 @@ const listProps = computed(() => ({
   emptyTitle: emptyTitle.value,
   viewKey: mailbox.currentViewKey.value,
   loadingMore: mailbox.loadingOlder.value,
+  swipeable: touch.value,
+  swipeActionsFor,
+  refresh: touch.value ? refreshAll : null,
 }))
+
+// ── Touch screens: swipe a message, pull the list to refresh ──
+const touch = useMediaQuery('(pointer: coarse)')
+
+/**
+ * Right: read or unread. Left: archive where the account has an archive,
+ * otherwise to the bin (in the bin, delete for good, after asking).
+ */
+function swipeActionsFor(message) {
+  const role = mailbox.foldersById.value.get(message.folderId)?.role
+  const can = abilitiesOf([message])
+  const verb = (type) => t(`actions.verb.${type}`)
+  const start = message.unread
+    ? { icon: 'mdi:email-open-outline', label: verb('read'), color: 'bg-primary-600' }
+    : { icon: 'mdi:email-mark-as-unread', label: verb('unread'), color: 'bg-primary-600' }
+  let end
+  if (role === 'trash') end = { type: 'trash', icon: 'mdi:delete-forever-outline', label: verb('destroy'), color: 'bg-red-700' }
+  else if (can.archive && role !== 'archive')
+    end = { type: 'archive', icon: 'mdi:archive-outline', label: verb('archive'), color: 'bg-success-600' }
+  else end = { type: 'trash', icon: 'mdi:delete-outline', label: verb('trash'), color: 'bg-red-600' }
+  return { start, end }
+}
+
+function onSwipe({ id, side }) {
+  const message = messagesById.value.get(id)
+  if (!message) return
+  if (side === 'start') act('toggleRead', [id])
+  else act(swipeActionsFor(message).end.type, [id])
+}
+
+/** Pull to refresh: every account checks its server; ends when they have answered. */
+const refreshAll = () => sync.refresh({ user: true })
 
 // ── Reader ──
 const readerAccount = computed(() =>
@@ -474,6 +512,20 @@ const openOnMobile = (id) => {
 const closeReader = () => {
   readerOpen.value = false
 }
+
+// The side drawer (small screens) closes on Back too, before the reader.
+let drawerBackId = null
+watch(sidebarOpen, (open) => {
+  if (open && drawerBackId === null) {
+    drawerBackId = registerBack(() => {
+      sidebarOpen.value = false
+      return true
+    }, 1)
+  } else if (!open && drawerBackId !== null) {
+    unregisterBack(drawerBackId)
+    drawerBackId = null
+  }
+})
 
 watch(readerOpen, (open) => {
   if (open && backId === null) {
@@ -733,11 +785,11 @@ useEventListener(
   },
 )
 
-// ── mailto: links from other apps (desktop) ──
+// ── mailto: links from other apps (desktop and phones) ──
 // Links that arrived while the app was starting are collected first; later
 // ones come as events. Without an account there is nothing to write from.
 onMounted(async () => {
-  const bridge = window.electronAPI?.app
+  const bridge = window.electronAPI?.app ?? phoneAppBridge()
   if (!bridge) return
   const openLink = (url) => {
     if (!mailbox.hasAccounts.value) {

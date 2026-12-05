@@ -10,6 +10,27 @@
       <slot name="actions" />
     </header>
 
+    <!-- Pull to refresh (touch screens): shown above the list as it is pulled -->
+    <div
+      v-if="refresh && (pull.distance > 0 || pull.refreshing)"
+      class="flex shrink-0 items-end justify-center overflow-hidden text-gray-500 dark:text-gray-400"
+      :class="pull.active ? '' : 'transition-[height] duration-200 motion-reduce:transition-none'"
+      :style="{ height: (pull.refreshing ? PULL_TRIGGER : pull.distance) + 'px' }"
+      role="status"
+      :aria-label="pull.refreshing ? $t('list.refreshing') : $t('list.pullToRefresh')"
+    >
+      <span class="mb-3 flex size-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-gray-200 dark:bg-gray-800 dark:ring-gray-700">
+        <UiSpinner v-if="pull.refreshing" size="xs" />
+        <UiIcon
+          v-else
+          name="mdi:arrow-down"
+          class="size-4 transition-transform"
+          :class="pull.distance >= PULL_TRIGGER ? 'rotate-180 text-primary-600 dark:text-primary-300' : ''"
+          aria-hidden="true"
+        />
+      </span>
+    </div>
+
     <div v-if="loading && messages.length === 0" class="space-y-4 p-4" aria-hidden="true">
       <div v-for="n in 6" :key="n" class="flex gap-3">
         <UiSkeleton variant="circle" class="size-8" />
@@ -27,9 +48,13 @@
       multiselectable
       :label="title"
       :aria-activedescendant="activeRowId"
-      class="min-h-0 flex-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500"
+      class="min-h-0 flex-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))]"
       @keydown="onKeydown"
       @end-reached="emit('load-more')"
+      @touchstart.passive="onTouchStart"
+      @touchmove.passive="onTouchMove"
+      @touchend="onTouchEnd"
+      @touchcancel="onTouchEnd"
     >
       <template #default="{ item, index }">
         <MailMessageRow
@@ -43,9 +68,12 @@
           :set-size="messages.length"
           :pos-in-set="index + 1"
           :now="now.getTime()"
+          :swipeable="swipeable"
+          :swipe-actions="swipeable && swipeActionsFor ? swipeActionsFor(item) : undefined"
           @select="onRowClick(index, $event)"
           @contextmenu="onContextMenu(index, $event)"
           @dragstart="onDragStart(index, $event)"
+          @swipe="(side) => emit('swipe', { id: item.id, side })"
         />
       </template>
       <template #empty>
@@ -88,11 +116,16 @@
  * Dragging a row (or the selection it belongs to) carries the message ids as
  * `application/x-numori-messages`, which the sidebar's folders accept.
  *
+ * Touch screens (`swipeable`): rows swipe for the actions `swipeActionsFor`
+ * gives each message, and pulling down at the top calls `refresh`, with a
+ * spinner until it settles.
+ *
  * @emits {string} select — A message was chosen (its id).
  * @emits {string} open — Enter was pressed on the selected message.
  * @emits {Set<string>} update:checkedIds — The multiple selection changed.
  * @emits {{ ids: string[], x: number, y: number }} contextmenu — A row was right-clicked.
  * @emits {void} load-more — Scrolled near the end of the loaded page.
+ * @emits {{ id: string, side: 'start' | 'end' }} swipe — A row was swiped.
  * @slot actions — Header buttons beside the title.
  */
 const props = defineProps({
@@ -114,9 +147,15 @@ const props = defineProps({
   loadingMore: { type: Boolean, default: false },
   /** Identifies the view; changing it scrolls back to the top. */
   viewKey: { type: String, default: '' },
+  /** Touch screens: rows swipe instead of dragging. */
+  swipeable: { type: Boolean, default: false },
+  /** message → `{ start?, end? }` swipe actions (see MailMessageRow). */
+  swipeActionsFor: { type: Function, default: null },
+  /** Pull to refresh: called when pulled far enough; may return a promise. */
+  refresh: { type: Function, default: null },
 })
 
-const emit = defineEmits(['select', 'open', 'load-more', 'update:checkedIds', 'contextmenu'])
+const emit = defineEmits(['select', 'open', 'load-more', 'update:checkedIds', 'contextmenu', 'swipe'])
 
 /** MIME type for dragged messages; the sidebar accepts it. */
 const DRAG_TYPE = 'application/x-numori-messages'
@@ -263,6 +302,46 @@ function onKeydown(event) {
   event.preventDefault()
   anchor = next
   choose(next)
+}
+
+// ── Pull to refresh ──
+/** Pixels pulled before letting go refreshes; the pull is damped by half. */
+const PULL_TRIGGER = 64
+const PULL_MAX = 96
+const pull = reactive({ active: false, distance: 0, refreshing: false })
+let pullStart = null
+
+function onTouchStart(event) {
+  if (!props.refresh || pull.refreshing || event.touches.length !== 1) return
+  const scroller = listRef.value?.scrollerRef
+  pullStart = scroller && scroller.scrollTop <= 0 ? event.touches[0].clientY : null
+}
+
+function onTouchMove(event) {
+  if (pullStart === null) return
+  const dy = event.touches[0].clientY - pullStart
+  if (dy <= 0 || (listRef.value?.scrollerRef?.scrollTop ?? 0) > 0) {
+    pull.active = false
+    pull.distance = 0
+    return
+  }
+  pull.active = true
+  pull.distance = Math.min(PULL_MAX, dy / 2)
+}
+
+async function onTouchEnd() {
+  if (pullStart === null) return
+  pullStart = null
+  const go = pull.distance >= PULL_TRIGGER
+  pull.active = false
+  pull.distance = 0
+  if (!go) return
+  pull.refreshing = true
+  try {
+    await props.refresh()
+  } finally {
+    pull.refreshing = false
+  }
 }
 
 /** Put keyboard focus on the list (used after switching views). */

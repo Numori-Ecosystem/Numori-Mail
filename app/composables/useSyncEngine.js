@@ -53,6 +53,8 @@ export const useSyncEngine = (accounts) => {
     statuses,
     engine: () => engine,
     watchFolder: (folderId) => engine?.watchFolder(folderId),
+    /** Check every account's server now; resolves when they have answered. */
+    refresh: (options) => engine?.refreshAll(options) ?? Promise.resolve(),
     fetchBody: (messageId) => engine?.fetchBody(messageId),
     setFlags: (messageIds, change) => engine?.setFlags(messageIds, change),
     loadOlder: (view, count) => engine?.loadOlder(view, count) ?? Promise.resolve(0),

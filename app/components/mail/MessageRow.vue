@@ -1,4 +1,18 @@
 <template>
+  <div class="relative h-full overflow-hidden" :class="swipe.active ? 'touch-none' : 'touch-pan-y'">
+  <!-- What a swipe will do, revealed behind the row as it moves -->
+  <div
+    v-if="swipe.dx !== 0 && swipeAction"
+    class="absolute inset-y-0 flex items-center overflow-hidden px-6 text-white"
+    :class="[swipeAction.color, swipe.dx > 0 ? 'left-0 justify-start' : 'right-0 justify-end']"
+    :style="{ width: Math.abs(swipe.dx) + 'px' }"
+    aria-hidden="true"
+  >
+    <span class="flex shrink-0 items-center gap-2 text-sm font-semibold" :class="swipe.armed ? '' : 'opacity-60'">
+      <UiIcon :name="swipeAction.icon" class="size-6" />
+      {{ swipeAction.label }}
+    </span>
+  </div>
   <div
     :id="rowId"
     role="option"
@@ -6,16 +20,22 @@
     :aria-setsize="setSize"
     :aria-posinset="posInSet"
     :aria-label="accessibleLabel"
-    draggable="true"
+    :draggable="swipeable ? 'false' : 'true'"
     class="group relative flex h-full cursor-pointer gap-3 border-b border-gray-100 px-4 py-3 select-none dark:border-gray-800/70"
-    :class="
+    :class="[
       checked
         ? 'bg-primary-100/70 dark:bg-primary-400/20'
         : selected
           ? 'bg-primary-50 dark:bg-primary-400/10'
-          : 'hover:bg-gray-50 dark:hover:bg-gray-800/40'
-    "
-    @click="emit('select', $event)"
+          : 'hover:bg-gray-50 dark:hover:bg-gray-800/40',
+      swipe.active ? '' : 'transition-transform duration-200 ease-out motion-reduce:transition-none',
+    ]"
+    :style="swipe.dx ? { transform: 'translateX(' + swipe.dx + 'px)' } : undefined"
+    @click="onClick"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="onPointerUp"
+    @pointercancel="cancelSwipe"
     @contextmenu.prevent="emit('contextmenu', $event)"
     @dragstart="emit('dragstart', $event)"
   >
@@ -70,6 +90,7 @@
       <p class="truncate text-xs text-gray-500 dark:text-gray-400">{{ message.snippet }}</p>
     </div>
   </div>
+  </div>
 </template>
 
 <script setup>
@@ -86,9 +107,16 @@
  * Rows can be dragged (onto a folder in the sidebar) and right-clicked for a
  * menu; the list decides what those mean.
  *
+ * On touch screens (`swipeable`) a row can be swiped instead of dragged:
+ * right for `swipeActions.start`, left for `swipeActions.end`. The action
+ * shows behind the row as it moves, and runs when released past a third of
+ * the row. Vertical movement stays the list's scrolling. Swiping is a
+ * shortcut: every action is also in the menu and the action bar.
+ *
  * @emits {MouseEvent} select — The row was clicked (the event carries the modifier keys).
  * @emits {MouseEvent} contextmenu — The row was right-clicked.
  * @emits {DragEvent} dragstart — The row started to be dragged.
+ * @emits {'start' | 'end'} swipe — The row was swiped right (start) or left (end).
  */
 import { displayName, formatAddressList, initialsOf } from '~/utils/address.js'
 import { formatListDate } from '~/utils/format.js'
@@ -111,9 +139,13 @@ const props = defineProps({
   posInSet: { type: Number, required: true },
   /** Reference time for relative dates. */
   now: { type: Number, required: true },
+  /** Touch screens: swipe for actions instead of dragging. */
+  swipeable: { type: Boolean, default: false },
+  /** `{ start?, end? }`, each `{ icon, label, color }` (a background class). */
+  swipeActions: { type: Object, default: () => ({}) },
 })
 
-const emit = defineEmits(['select', 'contextmenu', 'dragstart'])
+const emit = defineEmits(['select', 'contextmenu', 'dragstart', 'swipe'])
 const { t, locale } = useI18n()
 
 const person = computed(() => (props.showRecipients ? props.message.to?.[0] : props.message.from))
@@ -126,6 +158,70 @@ const heading = computed(() => {
   })
   return list ? t('list.toRecipients', { list }) : t('list.noRecipients')
 })
+
+// ── Swiping ──
+/** Movement before deciding between a swipe and a scroll. */
+const SLOP = 10
+const swipe = reactive({ active: false, dx: 0, armed: false, width: 0 })
+let start = null
+let swiped = false
+
+const swipeAction = computed(() =>
+  swipe.dx > 0 ? props.swipeActions.start : swipe.dx < 0 ? props.swipeActions.end : null,
+)
+
+function onPointerDown(event) {
+  if (!props.swipeable || event.pointerType === 'mouse' || !event.isPrimary) return
+  start = { x: event.clientX, y: event.clientY, id: event.pointerId }
+  swiped = false
+}
+
+function onPointerMove(event) {
+  if (!start || event.pointerId !== start.id) return
+  const dx = event.clientX - start.x
+  const dy = event.clientY - start.y
+  if (!swipe.active) {
+    if (Math.abs(dy) > SLOP && Math.abs(dy) > Math.abs(dx)) {
+      start = null // a scroll
+      return
+    }
+    if (Math.abs(dx) < SLOP) return
+    if (!(dx > 0 ? props.swipeActions.start : props.swipeActions.end)) return
+    swipe.active = true
+    swipe.width = event.currentTarget.offsetWidth || 1
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+  const allowed = dx > 0 ? props.swipeActions.start : props.swipeActions.end
+  swipe.dx = allowed ? dx : 0
+  swipe.armed = Math.abs(swipe.dx) > swipe.width / 3
+}
+
+function onPointerUp() {
+  if (!swipe.active) {
+    start = null
+    return
+  }
+  const direction = swipe.armed ? (swipe.dx > 0 ? 'start' : 'end') : null
+  swiped = true
+  cancelSwipe()
+  if (direction) emit('swipe', direction)
+}
+
+function cancelSwipe() {
+  start = null
+  swipe.active = false
+  swipe.armed = false
+  swipe.dx = 0
+}
+
+function onClick(event) {
+  // The click that ends a swipe does not open the message.
+  if (swiped) {
+    swiped = false
+    return
+  }
+  emit('select', event)
+}
 
 const accessibleLabel = computed(() =>
   [

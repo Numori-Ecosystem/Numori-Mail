@@ -47,6 +47,8 @@
       "attachment": "Has attachments",
       "checked": "Selected"
     },
+    "pullToRefresh": "Pull to check for new mail",
+    "refreshing": "Checking for new mail…",
     "loadingOlder": "Loading older messages",
     "selectedCount": "{count} selected | {count} selected"
   },
@@ -66,6 +68,8 @@
     "hideQuoted": "Hide quoted text",
     "attachments": "{count} attachment | {count} attachments",
     "download": "Save {name}",
+    "share": "Open or save {name}",
+    "saveFailed": "The attachment couldn’t be saved.",
     "unnamedAttachment": "Unnamed attachment",
     "remoteBlocked": "Remote images and styles were not loaded, so the sender cannot tell you opened this.",
     "loadOnce": "Load this time",

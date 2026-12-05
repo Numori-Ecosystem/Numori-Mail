@@ -9,15 +9,15 @@
           type="button"
           class="group flex max-w-64 items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-left transition-colors hover:border-primary-300 hover:bg-primary-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-primary-500/50 dark:hover:bg-primary-400/10"
           :disabled="!item.content"
-          :aria-label="$t('reader.download', { name: nameOf(item) })"
-          @click="download(item)"
+          :aria-label="$t(onPhone ? 'reader.share' : 'reader.download', { name: nameOf(item) })"
+          @click="save(item)"
         >
           <UiIcon :name="iconFor(item.mimeType)" class="size-6 shrink-0 text-gray-400 group-hover:text-primary-600 dark:group-hover:text-primary-300" aria-hidden="true" />
           <span class="min-w-0">
             <span class="block truncate text-sm font-medium text-gray-800 dark:text-gray-200">{{ nameOf(item) }}</span>
             <span class="block text-xs text-gray-500 dark:text-gray-400">{{ formatSize(sizeOf(item), { locale }) }}</span>
           </span>
-          <UiIcon name="mdi:download" class="size-4 shrink-0 text-gray-400 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
+          <UiIcon :name="onPhone ? 'mdi:share-variant-outline' : 'mdi:download'" class="size-4 shrink-0 text-gray-400 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
         </button>
       </li>
     </ul>
@@ -29,12 +29,15 @@
  * MailAttachments — the files attached to a message, each a button that
  * saves it.
  *
- * Attachments are never opened in the app: a downloaded file goes to the
- * system, which opens it with whatever the user has chosen, under the
- * operating system's own protections. Saving uses a blob URL that is revoked
- * straight afterwards.
+ * Attachments are never opened in the app: the file goes to the system,
+ * which opens it with whatever the user has chosen, under the operating
+ * system's own protections. On the desktop it is saved as a download; on the
+ * phones the share sheet offers to save it or open it in another app
+ * (utils/saveFile.js).
  */
+import { Capacitor } from '@capacitor/core'
 import { formatSize } from '~/utils/format.js'
+import { saveFile } from '~/utils/saveFile.js'
 
 defineProps({
   /** `{ index, filename, mimeType, content?, size? }` */
@@ -57,21 +60,16 @@ function iconFor(type = '') {
   return 'mdi:file-outline'
 }
 
-/** A file name safe on every platform: no separators, reserved or control characters. */
-const safeFilename = (name) =>
-  [...name].map((c) => (c.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(c) ? '_' : c)).join('')
+const onPhone = Capacitor.isNativePlatform()
+const toast = useToast()
 
-function download(item) {
+async function save(item) {
   if (!item.content) return
-  // Saved as an opaque download whatever the claimed type, so the app never
-  // renders attachment content itself.
-  const url = URL.createObjectURL(new Blob([item.content], { type: 'application/octet-stream' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = safeFilename(item.filename || 'attachment')
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  try {
+    await saveFile({ name: item.filename || 'attachment', bytes: item.content, title: nameOf(item) })
+  } catch (error) {
+    console.warn('[attachments]', error)
+    toast.show(t('reader.saveFailed'), { type: 'warning', icon: 'mdi:alert-outline' })
+  }
 }
 </script>

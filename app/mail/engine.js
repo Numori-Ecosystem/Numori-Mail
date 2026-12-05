@@ -250,6 +250,27 @@ export function createSyncEngine({
           start()
         }
       },
+      /**
+       * Check the server now: the user asked (pull to refresh), or the app
+       * came back to the foreground, where a phone may have dropped the
+       * connection without telling anyone. A dead session fails here and
+       * reconnects; a waiting one retries at once. One that failed for good
+       * (a refused password) is only tried again when the user asks, so
+       * coming back to the app does not keep failing sign-ins.
+       *
+       * @param {{ user?: boolean }} [options] `user`: the user asked.
+       */
+      refresh({ user = false } = {}) {
+        if (stopped || (state === 'error' && !user)) return Promise.resolve()
+        if (state === 'waiting' || state === 'error' || !sync) {
+          backoff = BACKOFF_MIN
+          return start()
+        }
+        clearTimer(refreshTimer)
+        return enqueue(() => fullSync({ listFolders: false }))
+          .then(scheduleRefresh)
+          .catch(fail)
+      },
       async stop() {
         stopped = true
         clearTimer(retryTimer)
@@ -355,6 +376,9 @@ export function createSyncEngine({
     },
 
     runner: (accountId) => runners.get(accountId) ?? null,
+
+    /** Check every account's server now (see the runner's `refresh`). */
+    refreshAll: (options) => Promise.all([...runners.values()].map((r) => r.refresh(options))),
 
     /** Fetch a body through the message's account. */
     async fetchBody(messageId) {

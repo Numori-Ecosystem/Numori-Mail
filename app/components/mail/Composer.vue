@@ -141,7 +141,7 @@
       </div>
     </div>
 
-    <footer class="flex shrink-0 items-center gap-2 border-t border-gray-200 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:border-gray-800">
+    <footer class="flex shrink-0 items-center gap-2 border-t border-gray-200 px-3 py-2 dark:border-gray-800">
       <UiTooltip :text="`${$t('compose.send')} (${modLabel}↵)`" position="top">
         <UiButton type="submit" size="sm" :aria-keyshortcuts="`${modKey}+Enter`">
           <UiIcon name="mdi:send" class="size-4" />

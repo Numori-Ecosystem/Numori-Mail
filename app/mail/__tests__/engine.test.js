@@ -100,6 +100,26 @@ describe('sync engine', () => {
     expect(await until(async () => (await inboxCount('a')) === 1)).toBe(true)
   })
 
+  it('checks the servers again when asked (pull to refresh, back to the app)', async () => {
+    await engine.setAccounts([account('a')])
+    await until(() => statuses.a?.at(-1) === 'ready')
+    const before = statuses.a.filter((s) => s === 'syncing').length
+    await engine.refreshAll()
+    expect(statuses.a.filter((s) => s === 'syncing').length).toBe(before + 1)
+    expect(statuses.a.at(-1)).toBe('ready')
+  })
+
+  it('tries a refused sign-in again only when the user asks', async () => {
+    await engine.setAccounts([account('a', { auth: { password: 'wrong' } })])
+    await until(() => statuses.a?.includes('error'))
+    const attempts = () => statuses.a.filter((s) => s === 'connecting').length
+    const before = attempts()
+    await engine.refreshAll()
+    expect(attempts()).toBe(before)
+    await engine.refreshAll({ user: true })
+    expect(await until(() => attempts() === before + 1)).toBe(true)
+  })
+
   it('fetches bodies through the right account', async () => {
     servers.b.deliver('INBOX', sampleMessage(12))
     await engine.setAccounts([account('a'), account('b')])

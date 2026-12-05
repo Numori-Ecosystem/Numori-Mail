@@ -335,6 +335,27 @@ Notable changes to Numori Mail. The format follows
   the client it was signed in with, so a Microsoft account moves between the
   desktop and the phones. Development sign-in with the local Stalwart works
   on the phones' debug builds.
+- **The phone apps feel like phone apps.**
+  - The top bar and the drawer keep clear of the status bar, display
+    cut-outs and the gesture bar (Numori UI 0.7.1's `UiAppShell`); the
+    status bar's icons follow the app's theme.
+  - The Android back button closes the topmost dialog, then the open
+    message, then the side drawer; with nothing open it sends the app to
+    the background instead of quitting.
+  - Swipe a message right for read or unread, left to archive (or to the
+    bin where there is no archive), with Undo. A short swipe does nothing,
+    and every action is still in the menu.
+  - Pull the list down to check every account's server.
+  - Coming back to the app checks the servers at once, because phones drop
+    idle connections in the background. An account whose password was
+    refused is only tried again when you pull to refresh, so returning to
+    the app never repeats a failed sign-in.
+  - Attachments open the share sheet (save to Files, open in another app);
+    the WebViews ignore downloads.
+  - Android: Numori Mail is offered for `mailto:` links and other apps'
+    "send email", which open the composer.
+- Capacitor no longer logs plugin calls in debug builds: their arguments
+  include account passwords and message contents.
 - `SETUP.md`: everything a release needs outside the repository, in order:
   tools, the account server, the Microsoft and Google app registrations,
   versions, desktop signing and notarisation, Google Play and the App Store.

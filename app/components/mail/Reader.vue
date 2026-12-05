@@ -58,7 +58,7 @@
         </time>
       </header>
 
-      <div class="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] sm:px-6">
         <div v-if="(loading && !body) || view.parsing.value" class="max-w-2xl space-y-3">
           <UiSkeleton :lines="4" :label="$t('reader.loading')" />
           <UiSkeleton :lines="3" />
