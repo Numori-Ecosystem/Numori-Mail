@@ -105,6 +105,9 @@ want an API token (Fastmail) connect over IMAP for now.
 
 ## Prerequisites
 
+Releasing (the account server, Microsoft and Google sign-in, signing, the
+stores) is in [SETUP.md](SETUP.md).
+
 - Node.js >= 22.5.0
 - Docker, for the development database and mail server
 - Rust 1.98 or later, only to build the phone apps' mail core

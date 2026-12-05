@@ -335,6 +335,15 @@ Notable changes to Numori Mail. The format follows
   the client it was signed in with, so a Microsoft account moves between the
   desktop and the phones. Development sign-in with the local Stalwart works
   on the phones' debug builds.
+- `SETUP.md`: everything a release needs outside the repository, in order:
+  tools, the account server, the Microsoft and Google app registrations,
+  versions, desktop signing and notarisation, Google Play and the App Store.
+- `npm version` keeps the Android and iOS versions in step with
+  `package.json` (`scripts/native-version.mjs`, as in Numori Notes).
+- The account API always allows the desktop app's origin (`app://.`), as it
+  does the phones'.
+- The desktop package was missing two modules the main process now imports;
+  a test checks the package list against the main process's imports.
 - JMAP push: `idle()` now returns once the server's event stream is open, so
   a change made right after is not missed.
 - Desktop NTLM: a channel's connection no longer resumes TLS sessions. A

@@ -4,18 +4,19 @@
  * When CORS_ORIGINS is set, only those origins are allowed and credentials
  * are permitted. When empty (dev), any origin is accepted.
  *
- * Capacitor default origins are always included:
- *   - https://localhost  (Android, Capacitor 5+)
+ * The apps' own origins are always included:
+ *   - app://.               (the desktop app, electron/main.js)
+ *   - https://localhost     (Android, Capacitor 5+)
  *   - capacitor://localhost (iOS)
  */
-const capacitorOrigins = ['https://localhost', 'capacitor://localhost']
+const appOrigins = ['app://.', 'https://localhost', 'capacitor://localhost']
 
 const configuredOrigins = (process.env.CORS_ORIGINS || '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean)
 
-const allowedOrigins = [...new Set([...capacitorOrigins, ...configuredOrigins])]
+const allowedOrigins = [...new Set([...appOrigins, ...configuredOrigins])]
 
 export default defineEventHandler((event) => {
   if (!getRequestURL(event).pathname.startsWith('/api/')) return

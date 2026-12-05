@@ -29,5 +29,10 @@ logs
 .env.*
 !.env.example
 
+# Signing keys (Android keystores, exported certificates)
+*.jks
+*.keystore
+*.p12
+*.p8
 # OAuth client IDs written at build time (scripts/oauth-config.mjs)
 electron/oauth-clients.json

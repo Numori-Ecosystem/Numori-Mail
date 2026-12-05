@@ -54,7 +54,7 @@
     "core:android": "node scripts/mail-core.mjs --android",
     "core:ios": "node scripts/mail-core.mjs --ios",
     "core:test": "cargo test --manifest-path mail-core/Cargo.toml --lib",
-    "build:phones": "node scripts/mail-core.mjs --android && node scripts/mail-core.mjs --ios && nuxt generate && npx cap sync",
+    "build:phones": "node scripts/native-version.mjs && node scripts/mail-core.mjs --android && node scripts/mail-core.mjs --ios && nuxt generate && npx cap sync",
     "open:android": "npx cap open android",
     "open:ios": "npx cap open ios",
     "generate": "nuxt generate",
@@ -67,7 +67,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepare": "husky"
+    "prepare": "husky",
+    "version": "node scripts/native-version.mjs && git add android/app/build.gradle ios/App/App.xcodeproj/project.pbxproj"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",

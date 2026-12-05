@@ -18,11 +18,15 @@ export default {
     '.output/public/**/*',
     'electron/**/*',
     '!electron/**/__tests__/**',
+    // Every app/ module the main process imports; test/__tests__/packaging.test.js
+    // fails when one is missing.
     'app/mail/errors.js',
     'app/mail/transport.js',
     'app/mail/mime/envelope.js',
+    'app/mail/oauth/providers.js',
     'app/mail/setup/discover.js',
     'app/mail/setup/providers.js',
+    'app/mail/setup/signInTest.js',
     'app/mail/transports/jmap.js',
     'app/mail/transports/ews/*.js',
     'package.json',
