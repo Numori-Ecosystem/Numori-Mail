@@ -70,7 +70,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['imported', 'close'])
 const { t } = useI18n()
-const pgp = usePgp()
+const pgp = useEncryption()
 const titleId = useId()
 
 const text = ref('')

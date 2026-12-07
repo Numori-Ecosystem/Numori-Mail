@@ -46,7 +46,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['created', 'close'])
 const { t } = useI18n()
-const pgp = usePgp()
+const pgp = useEncryption()
 const titleId = useId()
 
 const email = ref('')

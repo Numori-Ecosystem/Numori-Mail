@@ -100,6 +100,8 @@ function* parts(node) {
   for (const child of node.childNodes ?? []) yield* parts(child)
 }
 
+/** An S/MIME encrypted (or opaque signed) message's part: the message itself. */
+const ENVELOPES = new Set(['application/pkcs7-mime', 'application/x-pkcs7-mime'])
 /** Signature parts (OpenPGP, S/MIME), which are not attachments. */
 const SIGNATURES = new Set([
   'application/pgp-signature',
@@ -116,7 +118,7 @@ function hasAttachments(structure) {
   for (const node of parts(structure)) {
     if (node.type === 'multipart/encrypted') return false
     if (node.childNodes?.length) continue
-    if (SIGNATURES.has(node.type)) continue
+    if (SIGNATURES.has(node.type) || ENVELOPES.has(node.type)) continue
     if (node.disposition === 'attachment') return true
     const [major] = (node.type || '').split('/')
     if (major !== 'text' && major !== 'multipart' && node.disposition !== 'inline') return true

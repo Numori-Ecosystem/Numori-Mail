@@ -1,0 +1,20 @@
+From: Bob <bob@example.org>
+To: alice@example.org
+Subject: To Alice
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="smime.p7m"
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+
+MIIB3wYJKoZIhvcNAQcDoIIB0DCCAcwCAQAxggFXMIIBUwIBADA7MCMxITAfBgNV
+BAMMGE51bW9yaSBUZXN0IEludGVybWVkaWF0ZQIUffJ2pHc8x4iOsBh75aKT1TtC
+rs8wDQYJKoZIhvcNAQEBBQAEggEARTlBwKJSQenhi4iYT0u2/a/fF9Xpta1zKi0T
+/XGOctC3gM0UwSlrPD0VIBtHUGac+qXZ7lBq8QFRI2zLcrPclX2ZxCxI6I40uJBb
+k29IU1mviC2YRqa1r6u77jUj0cvGiThxeF9+lZUN4z5nt6MaZrfCf6dAky8hW7Xf
+IHVLoA+tKL63RgtB2JG0oh8Mow2cZDqtEHXVPh+sBd+93m47Qa259r6X0rD28JXX
+Ygm12hnNWvHpIf2KXVcFUPYoKdGJf5/SIEH/nKOKfm7rm+uWk0Jk+H5w8EkUxgLk
+jq6D56Qf89Lx57tAaxZT0/qW7X2E2seF2PLOK0DeRCxXkiIWQTBsBgkqhkiG9w0B
+BwEwHQYJYIZIAWUDBAEqBBDfSc3xu7Bkv7MJViFEufTsgEAlLzOrdXCQbWpFHCix
+a8PLyLb1l12EDqQH5q3bzWDD2xaKbT44kSUjuDxVOv1NxhUJvfEOdByTKnD8FdO8
+gYVu
+

@@ -266,7 +266,9 @@
       "invalidRecipients": "Check these addresses: {list}",
       "noSender": "This account has no address to send from.",
       "missingKeys": "There’s no key to encrypt to for: {list}. Look their keys up, or send without encryption.",
-      "pgpFailed": "The message could not be signed or encrypted."
+      "pgpFailed": "The message could not be signed or encrypted.",
+      "missingCertificates": "There’s no certificate to encrypt to for: {list}. Ask them to send you a signed message, or send without encryption.",
+      "smimeBcc": "An S/MIME encrypted message lists every recipient inside it, so Bcc recipients wouldn’t stay hidden. Move them to To or Cc, or send them a separate message."
     },
     "warnings": {
       "title": "Send this message?",
@@ -499,7 +501,7 @@
       },
       "encryption": {
         "label": "Encryption",
-        "description": "OpenPGP keys, signing and encrypting"
+        "description": "OpenPGP and S/MIME, signing and encrypting"
       }
     },
     "general": {
@@ -610,7 +612,7 @@
       "private": "These settings are for this device only."
     },
     "encryption": {
-      "description": "Sign and encrypt messages with OpenPGP, which works with GnuPG, Thunderbird, Proton Mail and other OpenPGP programs.",
+      "description": "Sign and encrypt messages with OpenPGP (GnuPG, Thunderbird, Proton Mail) or S/MIME (Outlook, Apple Mail, Thunderbird).",
       "yourKeys": "Your keys",
       "noKeys": "No keys yet",
       "noKeysHint": "Make a key for an address to sign messages and receive encrypted mail",
@@ -678,7 +680,9 @@
         "wkd": "Their mail domain",
         "keyserver": "keys.openpgp.org",
         "autocrypt": "Autocrypt"
-      }
+      },
+      "preferred": "When both are possible",
+      "preferredHint": "For an address with an OpenPGP key and an S/MIME certificate"
     }
   },
   "account": {
@@ -840,6 +844,104 @@
       "lookUp": "Look up keys",
       "dontEncrypt": "Don’t encrypt",
       "notFound": "No key found for one recipient | No keys found for {count} recipients"
+    }
+  },
+  "security": {
+    "technology": {
+      "pgp": "OpenPGP",
+      "smime": "S/MIME"
+    },
+    "technologyLabel": "Using {name}",
+    "switchTo": "Use {name} instead"
+  },
+  "smime": {
+    "password": "Password",
+    "unlock": {
+      "title": "Unlock your certificate",
+      "body": "Enter the password of your certificate for {name} {email}. It’s the password the file had when you imported it."
+    },
+    "errors": {
+      "BAD_PASSWORD": "That password didn’t open it.",
+      "NEEDS_PASSWORD": "Enter the file’s password. A file without one has to be given one first, for example in Keychain Access or with OpenSSL.",
+      "INVALID_FILE": "That isn’t a certificate file Numori Mail can read.",
+      "NO_KEY": "The file has no private key with its certificate. For your own certificate, export it with its private key (.p12 or .pfx).",
+      "UNSUPPORTED": "The file uses something Numori Mail can’t read, such as an older EC file. Export it again with modern encryption (AES).",
+      "NOT_FOUND": "The certificate is no longer on this device."
+    },
+    "read": {
+      "locked": "This message is encrypted. Unlock your certificate to read it.",
+      "noKey": "This message is encrypted to a certificate that isn’t on this device. Import your certificate in Settings → Encryption to read it.",
+      "failed": "This encrypted message could not be read. It may be damaged.",
+      "unsupported": "This message is encrypted in a way Numori Mail can’t read yet (AES-GCM).",
+      "issuedBy": "Issued by {issuer} · {fingerprint}",
+      "trust": {
+        "untrusted": "Its certificate isn’t from an authority you trust.",
+        "selfSigned": "Its certificate is self-signed.",
+        "expired": "Its certificate has expired.",
+        "notYetValid": "Its certificate isn’t valid yet.",
+        "notForEmail": "Its certificate isn’t for email.",
+        "distrusted": "Its authority is no longer trusted for certificates this new."
+      }
+    },
+    "compose": {
+      "missing": "There’s no certificate for {list}. They need to send you a signed message first. | There are no certificates for {list}. They need to send you signed messages first.",
+      "encrypting": "This message will be encrypted with S/MIME. The subject won’t be."
+    },
+    "import": {
+      "paste": "Certificate",
+      "identity": {
+        "title": "Import your certificate",
+        "intro": "Choose the file your certificate authority gave you, or one exported from another program: .p12 or .pfx, with its private key.",
+        "passwordHint": "The file’s password. It also protects the key on this device."
+      },
+      "cert": {
+        "title": "Import a certificate",
+        "intro": "Someone’s certificate (.cer, .crt or .pem), to encrypt to them. Usually there’s no need: certificates are kept from signed messages."
+      },
+      "ca": {
+        "title": "Trust an authority",
+        "intro": "A certificate authority’s own certificate, such as your company’s. Certificates it issued are then trusted for email.",
+        "warning": "Only add an authority you know. It can vouch for any address."
+      }
+    },
+    "settings": {
+      "title": "S/MIME",
+      "description": "Certificates from a certificate authority, as Outlook and Apple Mail use.",
+      "yours": "Your certificates",
+      "noneYours": "No certificates yet",
+      "noneYoursHint": "Import yours from a .p12 or .pfx file",
+      "importIdentity": "Import your certificate",
+      "others": "Other people’s certificates",
+      "noneOthers": "No certificates yet",
+      "noneOthersHint": "Kept from signed messages you open",
+      "authorities": "Authorities",
+      "builtIn": "Built-in authorities",
+      "builtInHint": "Mozilla’s list of authorities trusted for email, as Thunderbird uses",
+      "importCert": "Import a certificate",
+      "importCa": "Trust an authority",
+      "imported": "Certificate imported | {count} certificates imported",
+      "trusted": "Trusted for email, through {root}.",
+      "fingerprint": "Fingerprint (SHA-256)",
+      "issuer": "Issued by",
+      "validFrom": "Valid from",
+      "validTo": "Valid until",
+      "serial": "Serial number",
+      "uses": {
+        "sign": "Signing",
+        "encrypt": "Encryption"
+      },
+      "export": "Save certificate",
+      "removeTitle": "Remove this certificate?",
+      "remove": {
+        "smime-identity": "Without your certificate and its key, this device can’t read mail encrypted to it or sign with it. Make sure you still have the file.",
+        "smime-cert": "You won’t be able to encrypt to this person until they send you another signed message.",
+        "smime-intermediate": "Certificates issued by this authority may no longer be trusted, until a message brings it back.",
+        "smime-ca": "Certificates this authority issued will no longer be trusted."
+      },
+      "source": {
+        "imported": "Imported",
+        "message": "From a message"
+      }
     }
   }
 }

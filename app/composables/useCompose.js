@@ -11,10 +11,11 @@
  * waits, which brings the draft back. Discarding is undoable the same way:
  * the draft is only deleted once the toast has gone.
  *
- * OpenPGP: when the From address has a key here, the message can be signed
- * and encrypted (app/mail/pgp/mime.js). `security` says which recipients
- * have keys; encryption turns itself on when all of them do (Settings →
- * Encryption), and on for replies to encrypted messages. A draft that will
+ * OpenPGP and S/MIME: when the From address has a key or certificate here,
+ * the message can be signed and encrypted (app/mail/pgp/mime.js,
+ * app/mail/smime/mime.js). `security` says which technology, and which
+ * recipients have keys; encryption turns itself on when all of them do
+ * (Settings → Encryption), and on for replies to encrypted messages. A draft that will
  * be encrypted is kept on this device only, never copied to the server's
  * Drafts folder in the clear.
  *
@@ -41,6 +42,7 @@ import { parseBody } from '~/mail/sync.js'
 import { assembleMessage } from '~/mail/mime/build.js'
 import { openMessage, pgpKind, protectContent } from '~/mail/pgp/mime.js'
 import { autocryptHeader } from '~/mail/pgp/autocrypt.js'
+import { chainFor, openSmime, protectSmime, smimeKind } from '~/mail/smime/mime.js'
 
 /** Local saves wait this long after the last keystroke. */
 const LOCAL_SAVE_DELAY = 700
@@ -59,7 +61,15 @@ let serverChain = Promise.resolve()
 let correspondents = null
 let correspondentsAt = 0
 /** OpenPGP keys for the open draft: yours for its From address, and the recipients'. */
-const security = ref({ ownKey: null, keys: {}, missing: [], recipients: [] })
+const EMPTY_SECURITY = {
+  ownKey: null,
+  keys: {},
+  missing: [],
+  recipients: [],
+  technology: null,
+  available: [],
+}
+const security = ref(EMPTY_SECURITY)
 const lookingUp = ref(false)
 
 /** A draft as plain data, for IndexedDB (no Vue proxies). */
@@ -115,7 +125,7 @@ export const useCompose = ({ sync, actions, accounts }) => {
       .filter((f) => f.role === role)
       .first()
 
-  const pgp = usePgp()
+  const pgp = useEncryption()
 
   /** Unique recipient addresses, lower-cased. */
   const recipientsOf = (draft) => [
@@ -126,30 +136,60 @@ export const useCompose = ({ sync, actions, accounts }) => {
     ),
   ]
 
-  /** Which keys a draft can use: yours for its From address, and each recipient's. */
+  /** For one technology: your key for the From address, and each recipient's. */
+  async function keysWith(technology, email, recipients) {
+    const smime = technology === 'smime'
+    const [ownKey = null] = email
+      ? smime
+        ? await pgp.certs.identitiesFor(email)
+        : await pgp.keyring.secretKeysFor(email)
+      : []
+    const keys = {}
+    const missing = []
+    if (ownKey) {
+      for (const address of recipients) {
+        const row = smime
+          ? await pgp.certs.certificateFor(address)
+          : await pgp.keyring.publicKeyFor(address)
+        if (row) keys[address] = row
+        else missing.push(address)
+      }
+    }
+    return { ownKey, keys, missing }
+  }
+
+  /**
+   * Which keys a draft can use, and with which technology: the draft's own
+   * choice, else the one you have a key for; with both, the one every
+   * recipient has a key for, else Settings → Encryption's preference.
+   */
   async function keysFor(draft) {
     const account = accountOf(draft.accountId)
     const identity = account ? identityOf(account, draft.identityId) : null
-    const [ownKey = null] = identity ? await pgp.keyring.secretKeysFor(identity.email) : []
     const recipients = recipientsOf(draft)
-    const keys = {}
-    const missing = []
-    for (const address of recipients) {
-      const row = await pgp.keyring.publicKeyFor(address)
-      if (row) keys[address] = row
-      else missing.push(address)
+    const both = {
+      pgp: await keysWith('pgp', identity?.email, recipients),
+      smime: await keysWith('smime', identity?.email, recipients),
     }
-    return { ownKey, keys, missing, recipients }
+    const available = ['pgp', 'smime'].filter((t) => both[t].ownKey)
+    let technology = available.includes(draft.technology) ? draft.technology : null
+    if (!technology && available.length === 1) technology = available[0]
+    if (!technology && available.length === 2) {
+      const complete = available.filter((t) => recipients.length && !both[t].missing.length)
+      technology = complete.length === 1 ? complete[0] : pgp.preferred.value
+    }
+    const chosen = technology ? both[technology] : { ownKey: null, keys: {}, missing: [] }
+    return { ...chosen, technology, available, recipients }
   }
 
   /** Whether a draft is to be encrypted and signed, given its keys. */
   function protection(draft, keys) {
-    if (!draft || !keys.ownKey) return { encrypt: false, sign: false }
+    if (!draft || !keys.ownKey) return { encrypt: false, sign: false, technology: null }
     const auto =
       pgp.encryptWhenPossible.value && keys.recipients.length > 0 && keys.missing.length === 0
     const encrypt = draft.encrypt ?? auto
     const sign = draft.sign ?? (pgp.signByDefault.value || encrypt)
-    return { encrypt, sign }
+    return { encrypt, sign, technology: keys.technology }
   }
 
   const effective = computed(() => protection(current.value, security.value))
@@ -160,14 +200,21 @@ export const useCompose = ({ sync, actions, accounts }) => {
       () => {
         const d = current.value
         return d
-          ? [d.id, d.accountId, d.identityId, recipientsOf(d).join(','), pgp.revision.value]
+          ? [
+              d.id,
+              d.accountId,
+              d.identityId,
+              d.technology,
+              recipientsOf(d).join(','),
+              pgp.revision.value,
+            ]
           : null
       },
       async () => {
         const draft = current.value
         const turn = ++evaluation
         if (!draft) {
-          security.value = { ownKey: null, keys: {}, missing: [], recipients: [] }
+          security.value = EMPTY_SECURITY
           return
         }
         const found = await keysFor(draft)
@@ -183,7 +230,7 @@ export const useCompose = ({ sync, actions, accounts }) => {
 
   /** Look the recipients without a key up online. */
   async function lookupMissing() {
-    if (lookingUp.value || !pgp.canLookup()) return 0
+    if (lookingUp.value || !pgp.canLookup() || security.value.technology !== 'pgp') return 0
     lookingUp.value = true
     let found = 0
     try {
@@ -205,18 +252,30 @@ export const useCompose = ({ sync, actions, accounts }) => {
     if (current.value) current.value.sign = on
   }
 
+  /** Use OpenPGP or S/MIME for this message. */
+  function setTechnology(technology) {
+    if (current.value) current.value.technology = technology
+  }
+
   /**
-   * A body as it can be quoted or edited: an OpenPGP message decrypted (your
-   * key unlocked first, if it has to be), anything else as it is.
-   * @returns {Promise<{ body: object | null, encrypted: boolean }>}
+   * A body as it can be quoted or edited: an OpenPGP or S/MIME message
+   * decrypted (your key unlocked first, if it has to be), anything else as
+   * it is.
+   * @returns {Promise<{ body: object | null, encrypted: boolean, technology: string | null }>}
    */
   async function readable(body, message) {
-    if (!body?.raw || !pgpKind(body.raw)) return { body, encrypted: false }
-    let opened = await openMessage(body.raw, pgp.keyring, { from: message?.from?.address })
+    const raw = body?.raw
+    const smime = !!raw && !pgpKind(raw) && !!smimeKind(raw)
+    if (!raw || (!smime && !pgpKind(raw))) return { body, encrypted: false, technology: null }
+    const from = message?.from?.address
+    const open = () =>
+      smime ? openSmime(raw, pgp.certs, { from }) : openMessage(raw, pgp.keyring, { from })
+    let opened = await open()
     if (opened?.problem === 'locked' && (await pgp.unlock(opened.lockedKeys[0])))
-      opened = await openMessage(body.raw, pgp.keyring, { from: message?.from?.address })
-    if (!opened?.raw) return { body: null, encrypted: !!opened?.encrypted }
-    return { body: await parseBody(body.id, opened.raw), encrypted: opened.encrypted }
+      opened = await open()
+    const technology = smime ? 'smime' : 'pgp'
+    if (!opened?.raw) return { body: null, encrypted: !!opened?.encrypted, technology }
+    return { body: await parseBody(body.id, opened.raw), encrypted: opened.encrypted, technology }
   }
 
   /** Run against an account's live session, in its queue. */
@@ -449,8 +508,8 @@ export const useCompose = ({ sync, actions, accounts }) => {
         },
       },
     })
-    // An answer to an encrypted message is encrypted too, unless turned off.
-    if (opened.encrypted) draft.encrypt = true
+    // An answer to an encrypted message is encrypted too, the same way, unless turned off.
+    if (opened.encrypted) Object.assign(draft, { encrypt: true, technology: opened.technology })
     await open(draft)
   }
 
@@ -482,7 +541,7 @@ export const useCompose = ({ sync, actions, accounts }) => {
     const opened = await readable(body, message)
     if (!opened.body) return
     const draft = await draftFromServer({ account, message, folder, body: opened.body, sanitize })
-    if (opened.encrypted) draft.encrypt = true
+    if (opened.encrypted) Object.assign(draft, { encrypt: true, technology: opened.technology })
     await open(draft)
   }
 
@@ -569,7 +628,14 @@ export const useCompose = ({ sync, actions, accounts }) => {
     const keys = await keysFor(plain)
     const { encrypt, sign } = protection(plain, keys)
     if (encrypt && keys.missing.length)
-      return { sent: false, errors: ['missingKeys'], invalid: keys.missing }
+      return {
+        sent: false,
+        errors: [keys.technology === 'smime' ? 'missingCertificates' : 'missingKeys'],
+        invalid: keys.missing,
+      }
+    // An S/MIME message names every recipient's certificate inside it.
+    if (encrypt && keys.technology === 'smime' && plain.bcc.length)
+      return { sent: false, errors: ['smimeBcc'] }
     if (sign && !(await pgp.unlock(keys.ownKey))) return { sent: false }
     let built
     try {
@@ -629,31 +695,43 @@ export const useCompose = ({ sync, actions, accounts }) => {
   }
 
   /**
-   * The message to send: with your Autocrypt key when you have one, signed
-   * and/or encrypted when asked.
+   * The message to send: with your Autocrypt key when you have an OpenPGP
+   * key, signed and/or encrypted when asked, with OpenPGP or S/MIME.
    */
   async function buildOutgoing(plain, account, { keys, encrypt, sign }) {
     const headers = {}
-    const own = keys.ownKey ? await pgp.keyring.keyOf(keys.ownKey) : null
-    if (own && pgp.autocrypt.value) {
-      const identity = identityOf(account, plain.identityId)
+    const identity = identityOf(account, plain.identityId)
+    const [pgpKey] = await pgp.keyring.secretKeysFor(identity.email)
+    if (pgpKey && pgp.autocrypt.value) {
+      const own = await pgp.keyring.keyOf(pgpKey)
       headers.Autocrypt = autocryptHeader(identity.email, own.toPublic().write())
     }
     const options = { DOMParser: window.DOMParser, headers }
     if (!encrypt && !sign) return buildDraft(plain, account, options)
     const parts = buildDraftParts(plain, account, options)
-    const encryptionKeys = encrypt
-      ? await Promise.all(
-          [keys.ownKey, ...Object.values(keys.keys)].map(async (row) =>
-            (await pgp.keyring.keyOf(row)).toPublic(),
-          ),
-        )
-      : null
-    const content = await protectContent(parts.content, {
-      signingKey: sign ? pgp.keyring.unlockedKey(keys.ownKey) : null,
-      encryptionKeys,
-      hideRecipients: encrypt && plain.bcc.length > 0,
-    })
+    const rows = [keys.ownKey, ...Object.values(keys.keys)]
+    let content
+    if (keys.technology === 'smime') {
+      const cert = await pgp.certs.certOf(keys.ownKey)
+      const signer = sign
+        ? {
+            cert,
+            privateKey: pgp.certs.privateKeyOf(keys.ownKey),
+            chain: await chainFor(cert, pgp.certs),
+          }
+        : null
+      const recipients = encrypt ? await Promise.all(rows.map((r) => pgp.certs.certOf(r))) : null
+      content = await protectSmime(parts.content, { signer, recipients })
+    } else {
+      const encryptionKeys = encrypt
+        ? await Promise.all(rows.map(async (row) => (await pgp.keyring.keyOf(row)).toPublic()))
+        : null
+      content = await protectContent(parts.content, {
+        signingKey: sign ? pgp.keyring.unlockedKey(keys.ownKey) : null,
+        encryptionKeys,
+        hideRecipients: encrypt && plain.bcc.length > 0,
+      })
+    }
     return { raw: assembleMessage(parts.headers, content), messageId: parts.messageId }
   }
 
@@ -739,6 +817,7 @@ export const useCompose = ({ sync, actions, accounts }) => {
     lookupMissing,
     setEncrypt,
     setSign,
+    setTechnology,
     compose,
     respond,
     openMailto,

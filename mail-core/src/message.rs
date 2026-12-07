@@ -190,6 +190,10 @@ fn disposition(structure: &BodyStructure<'_>) -> Option<String> {
     common.disposition.as_ref().map(|d| lower(&d.ty))
 }
 
+/// An S/MIME encrypted (or opaque signed) message's only part, which is the
+/// message itself rather than an attachment.
+const ENVELOPES: [&str; 2] = ["pkcs7-mime", "x-pkcs7-mime"];
+
 /// Signature parts (OpenPGP, S/MIME), which are not attachments.
 const SIGNATURES: [&str; 3] = ["pgp-signature", "pkcs7-signature", "x-pkcs7-signature"];
 
@@ -212,7 +216,7 @@ pub fn has_attachments(structure: &BodyStructure<'_>) -> bool {
         BodyStructure::Multipart { bodies, .. } => bodies.iter().any(has_attachments),
         other => {
             let (major, minor) = content_type(other);
-            if major == "application" && SIGNATURES.contains(&minor.as_str()) {
+            if major == "application" && (SIGNATURES.contains(&minor.as_str()) || ENVELOPES.contains(&minor.as_str())) {
                 return false;
             }
             let disposition = disposition(other);

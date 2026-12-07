@@ -117,7 +117,7 @@ const sections = computed(() => [
   { id: 'notifications', icon: 'mdi:bell-outline', keywords: 'notifications alerts new mail lock screen preview sound badge' },
   { id: 'reading', icon: 'mdi:email-open-outline', keywords: 'read mark remote images content privacy tracking senders' },
   { id: 'writing', icon: 'mdi:pencil-outline', keywords: 'send undo delay attachment check compose' },
-  { id: 'encryption', icon: 'mdi:lock-outline', keywords: 'encryption openpgp pgp gpg gnupg key keys sign signature encrypt autocrypt wkd passphrase public private import export' },
+  { id: 'encryption', icon: 'mdi:lock-outline', keywords: 'encryption openpgp pgp gpg gnupg key keys sign signature encrypt autocrypt wkd passphrase public private import export s/mime smime certificate p12 pfx authority' },
   { id: 'about', icon: 'mdi:information-outline', keywords: 'version licence about privacy' },
 ].map((s) => ({ ...s, label: t(`settings.sections.${s.id}.label`), description: t(`settings.sections.${s.id}.description`) })))
 

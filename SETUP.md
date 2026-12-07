@@ -295,6 +295,10 @@ LAN need; the wording is in `ios/App/App/Info.plist`
 - [ ] `npm test`, `npm run lint`, `npm run core:test` pass, with the
       development servers running (`npm run dev:db`, `npm run dev:mail:setup`,
       `npm run dev:exchange`) so the contract suites run instead of skipping.
+- [ ] `npm run smime:roots`, and commit `app/mail/smime/roots.js` if it
+      changed: the S/MIME root certificates, from Mozilla's list (CCADB),
+      so authorities Mozilla added or distrusted since the last release are
+      followed.
 - [ ] `npm version x.y.z`, then update `CHANGELOG.md`.
 - [ ] The account server is updated first if the release needs it.
 - [ ] Desktop: built with the client IDs and `NUXT_PUBLIC_API_BASE`, signed,

@@ -65,8 +65,8 @@
       <!-- OpenPGP: who has no key, and what is not encrypted -->
       <UiAlert v-if="protection.encrypt && security.missing.length" color="amber" icon="mdi:key-alert-outline" class="mx-4 my-2" data-testid="pgp-missing">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="min-w-0 flex-1">{{ $t('pgp.compose.missing', { list: security.missing.join(', ') }, security.missing.length) }}</span>
-          <UiButton v-if="canLookup" size="xs" variant="outline" color="gray" :loading="compose.lookingUp.value" @click="lookupKeys">
+          <span class="min-w-0 flex-1">{{ $t(smime ? 'smime.compose.missing' : 'pgp.compose.missing', { list: security.missing.join(', ') }, security.missing.length) }}</span>
+          <UiButton v-if="canLookup && !smime" size="xs" variant="outline" color="gray" :loading="compose.lookingUp.value" @click="lookupKeys">
             {{ $t('pgp.compose.lookUp') }}
           </UiButton>
           <UiButton size="xs" variant="ghost" color="gray" @click="compose.setEncrypt(false)">{{ $t('pgp.compose.dontEncrypt') }}</UiButton>
@@ -74,7 +74,7 @@
       </UiAlert>
       <p v-else-if="protection.encrypt" class="mx-4 my-1 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400" data-testid="pgp-encrypting">
         <UiIcon name="mdi:lock-outline" class="size-3.5 shrink-0 text-green-600 dark:text-green-400" aria-hidden="true" />
-        {{ $t('pgp.compose.encrypting') }}
+        {{ $t(smime ? 'smime.compose.encrypting' : 'pgp.compose.encrypting') }}
       </p>
 
       <MailEditor
@@ -170,6 +170,19 @@
       </UiTooltip>
       <input ref="fileRef" type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" @change="onFiles" >
       <template v-if="security.ownKey">
+        <!-- OpenPGP or S/MIME, when you have both for this address -->
+        <UiTooltip v-if="security.available.length > 1" :text="$t('security.switchTo', { name: $t(`security.technology.${smime ? 'pgp' : 'smime'}`) })" position="top">
+          <UiButton
+            variant="ghost"
+            color="gray"
+            size="sm"
+            :aria-label="$t('security.technologyLabel', { name: $t(`security.technology.${protection.technology}`) })"
+            data-testid="security-technology"
+            @click="compose.setTechnology(smime ? 'pgp' : 'smime')"
+          >
+            <span class="text-xs font-semibold">{{ $t(`security.technology.${protection.technology}`) }}</span>
+          </UiButton>
+        </UiTooltip>
         <UiTooltip :text="protection.encrypt ? $t('pgp.compose.encryptOn') : $t('pgp.compose.encryptOff')" position="top">
           <UiButton
             variant="ghost"
@@ -288,7 +301,8 @@ function onFrom(value) {
 // ── OpenPGP ──
 const security = computed(() => compose.security.value)
 const protection = computed(() => compose.effective.value)
-const pgp = usePgp()
+const smime = computed(() => protection.value.technology === 'smime')
+const pgp = useEncryption()
 const canLookup = pgp.canLookup()
 const toast = useToast()
 
@@ -382,7 +396,7 @@ async function onSend(force = false) {
   if (result.errors?.length) {
     const first = result.errors[0]
     problem.value =
-      first === 'invalidRecipients' || first === 'missingKeys'
+      first === 'invalidRecipients' || first === 'missingKeys' || first === 'missingCertificates'
         ? t(`compose.errors.${first}`, { list: result.invalid.join(', ') })
         : t(`compose.errors.${first}`)
     scrollRef.value?.scrollTo({ top: 0, behavior: 'smooth' })

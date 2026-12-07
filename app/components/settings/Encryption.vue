@@ -31,7 +31,7 @@
           <UiIcon name="mdi:file-key-outline" class="size-4" />
           {{ $t('settings.encryption.import') }}
         </UiButton>
-        <UiButton v-if="anyUnlocked" size="sm" variant="ghost" color="gray" @click="pgp.keyring.lock()">
+        <UiButton v-if="anyUnlocked" size="sm" variant="ghost" color="gray" @click="pgp.lockAll()">
           <UiIcon name="mdi:lock-outline" class="size-4" />
           {{ $t('settings.encryption.lockAll') }}
         </UiButton>
@@ -58,6 +58,19 @@
           {{ $t('settings.encryption.keyserver') }}
           <template #suffix><UiToggle :model-value="pgp.keyserver.value" readonly /></template>
         </UiListMenuItem>
+        <UiListMenuItem icon="mdi:swap-horizontal" :hint="$t('settings.encryption.preferredHint')" :select-ref="preferredRef">
+          {{ $t('settings.encryption.preferred') }}
+          <template #suffix>
+            <UiSelect
+              ref="preferredRef"
+              v-model="pgp.preferred.value"
+              :options="preferredOptions"
+              size="sm"
+              :block="false"
+              :aria-label="$t('settings.encryption.preferred')"
+            />
+          </template>
+        </UiListMenuItem>
       </UiListMenu>
 
       <!-- Other people's keys -->
@@ -80,6 +93,8 @@
         </UiListMenuItem>
       </UiListMenu>
 
+      <SettingsSmime class="mt-8" />
+
       <p class="mt-5 px-1 text-xs text-gray-500 dark:text-gray-400">{{ $t('settings.encryption.private') }}</p>
     </div>
 
@@ -93,7 +108,7 @@
 /**
  * SettingsEncryption — OpenPGP: your keys (make, import, back up, remove),
  * other people's keys (imported, looked up, or learnt from Autocrypt), and
- * when to sign and encrypt. Keys and these settings belong to this device;
+ * when to sign and encrypt; then S/MIME certificates (SettingsSmime). Keys and these settings belong to this device;
  * they are not synced.
  */
 import { formatFingerprint, userIdLabel } from '~/utils/pgp.js'
@@ -103,7 +118,7 @@ const props = defineProps({
 })
 const { t, locale } = useI18n()
 const toast = useToast()
-const pgp = usePgp()
+const pgp = useEncryption()
 const revision = pgp.revision
 
 const { value: rows } = useLiveQuery(() => pgp.keyring.list(), [])
@@ -114,7 +129,7 @@ const otherKeys = computed(() =>
 /** Fingerprints of unlocked keys; follows the keyring's revision, as the keyring itself is not reactive. */
 const unlocked = computed(() => {
   void revision.value
-  return new Set(pgp.keyring.unlockedFingerprints())
+  return new Set([...pgp.keyring.unlockedFingerprints(), ...pgp.certs.unlockedFingerprints()])
 })
 const anyUnlocked = computed(() => unlocked.value.size > 0)
 
@@ -134,6 +149,12 @@ const withoutKey = computed(() => {
   const covered = new Set(ownKeys.value.flatMap((r) => r.emails))
   return identities.value.map((i) => i.email).filter((e) => !covered.has(e))
 })
+
+const preferredRef = ref(null)
+const preferredOptions = computed(() => [
+  { value: 'pgp', label: t('security.technology.pgp') },
+  { value: 'smime', label: t('security.technology.smime') },
+])
 
 const creating = ref(false)
 const importing = ref(false)

@@ -77,7 +77,7 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 const { t, locale } = useI18n()
 const toast = useToast()
-const pgp = usePgp()
+const pgp = useEncryption()
 const titleId = useId()
 const confirming = ref(false)
 

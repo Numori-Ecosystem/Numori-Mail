@@ -10,6 +10,9 @@ import PostalMime from 'postal-mime'
 
 const PREVIEW_LENGTH = 200
 
+/** An S/MIME encrypted (or opaque signed) message's part: the message itself. */
+const ENVELOPES = new Set(['application/pkcs7-mime', 'application/x-pkcs7-mime'])
+
 /** Signature parts (OpenPGP, S/MIME), which are not attachments. */
 const SIGNATURES = new Set([
   'application/pgp-signature',
@@ -25,6 +28,8 @@ const SIGNATURES = new Set([
 function hasAttachments(attachments) {
   const type = (a) => String(a.mimeType ?? '').toLowerCase()
   if (attachments.some((a) => type(a) === 'application/pgp-encrypted')) return false
+  // S/MIME encrypted or opaque signed: the one part is the message itself.
+  if (attachments.length === 1 && ENVELOPES.has(type(attachments[0]))) return false
   return attachments.some(
     (a) => (a.disposition !== 'inline' || !a.contentId) && !SIGNATURES.has(type(a)),
   )

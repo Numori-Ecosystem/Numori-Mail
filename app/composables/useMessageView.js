@@ -12,15 +12,17 @@
  * message's own attachments, revoked again when the message changes, so
  * they need no network at all.
  *
- * OpenPGP messages are opened here (app/mail/pgp/mime.js): decrypted with
- * your key, or their signature checked, each time the message is shown;
- * the decrypted text is never stored. `security` says what was found, and
+ * OpenPGP and S/MIME messages are opened here (app/mail/pgp/mime.js,
+ * app/mail/smime/mime.js): decrypted with your key, or their signature
+ * checked, each time the message is shown; the decrypted text is never
+ * stored. A good S/MIME signature's certificate is kept, for writing back. `security` says what was found, and
  * the reader shows it. A key that has to be unlocked first, or a signer's
  * key looked up, opens the message again once that is done. A sender's key
  * in an Autocrypt header is kept for writing back to them.
  */
 import { listedAttachments, parseForReading, sanitizeMail, textBlocks } from '~/mail/mime/render.js'
 import { openMessage, pgpKind } from '~/mail/pgp/mime.js'
+import { openSmime, smimeKind } from '~/mail/smime/mime.js'
 import { autocryptFrom } from '~/mail/pgp/autocrypt.js'
 import { bytesToBinary, parseHeaders, splitEntity } from '~/mail/mime/raw.js'
 
@@ -58,7 +60,7 @@ export const useMessageView = ({ message, body }) => {
     cidUrls.value = map
   }
 
-  const pgp = usePgp()
+  const pgp = useEncryption()
   /** What OpenPGP found: null for an ordinary message (pgp/mime.js OpenedMessage, without `raw`). */
   const security = shallowRef(null)
 
@@ -91,13 +93,16 @@ export const useMessageView = ({ message, body }) => {
       learnAutocrypt(row.raw, current)
       let raw = row.raw
       let found = null
-      if (pgpKind(raw)) {
-        const opened = await openMessage(raw, pgp.keyring, { from: current?.from?.address })
-        if (opened) {
-          const { raw: inner, ...rest } = opened
-          found = rest
-          raw = inner
-        }
+      const from = current?.from?.address
+      const opened = pgpKind(raw)
+        ? await openMessage(raw, pgp.keyring, { from })
+        : smimeKind(raw)
+          ? await openSmime(raw, pgp.certs, { from, date: current?.date, learn: true })
+          : null
+      if (opened) {
+        const { raw: inner, ...rest } = opened
+        found = rest
+        raw = inner
       }
       // Could not be opened: nothing to show but why.
       const result = raw ? await parseForReading(raw) : { html: null, text: '', attachments: [] }

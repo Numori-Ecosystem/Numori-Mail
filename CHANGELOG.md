@@ -412,6 +412,34 @@ Notable changes to Numori Mail. The format follows
     keeps a key only when it has a user ID for the address asked about.
   - The list no longer shows a paperclip for an encrypted message or a
     signature part.
+- **S/MIME: signed and encrypted mail** (`app/mail/smime/`, PKI.js and
+  node-forge), on every platform, checked both ways against OpenSSL 3.
+  - Settings → Encryption → S/MIME: import your certificate and key from a
+    .p12 or .pfx file (older 3DES/RC2 files too, as the macOS Keychain
+    exports), import someone's certificate, trust an authority of your own
+    (a company CA), see a certificate's trust, dates and fingerprint, save
+    or remove it. Your key is sealed with the file's password and unlocked
+    when first needed, like an OpenPGP key.
+  - Trust: Mozilla's roots for email (`app/mail/smime/roots.js`, refreshed
+    by `npm run smime:roots`), with their distrust dates, plus authorities
+    you add. A certificate is trusted when its chain holds, it is within its
+    dates and every step allows email.
+  - Sending: detached signatures with your chain, and encryption with
+    AES-256-CBC to RSA and EC recipients, signed inside. Which technology
+    is used is chosen per message: the one you have a key for; with both,
+    the one every recipient has a key for, else Settings → Encryption's
+    choice; the composer can switch. Replies to S/MIME stay S/MIME.
+    Encrypting with Bcc is refused, since S/MIME names every recipient.
+  - Reading: detached and opaque signatures, encrypted messages (AES, 3DES,
+    RC2; RSA, RSA-OAEP and ECDH recipients), and signed-then-encrypted. The
+    reader shows whose signature it is, and why a valid signature's
+    certificate is not trusted (self-signed, expired, unknown authority,
+    not for email). Certificates of valid signatures are kept, so you can
+    encrypt your answer.
+  - PKI.js needed one fix: an ECDH recipient without a UKM must leave it
+    out of the key derivation, or messages from OpenSSL-based programs
+    cannot be read.
+  - No paperclip in the list for S/MIME signatures or encrypted messages.
 - Sync reports which messages each folder sync added (`newIds`), outside a
   folder's first sync; the engine passes them to `onNewMail`.
 - Capacitor no longer logs plugin calls in debug builds: their arguments

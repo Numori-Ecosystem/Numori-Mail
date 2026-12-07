@@ -11,3 +11,4 @@ mail-core/bindings
 *.min.js
 package-lock.json
 *.vue
+app/mail/smime/roots.js
