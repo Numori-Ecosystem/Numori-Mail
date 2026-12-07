@@ -47,7 +47,7 @@
     >
       <h2
         :id="`acc-${account.id}`"
-        class="flex items-center gap-2 px-3 pb-1.5 text-xs font-semibold tracking-wide text-gray-400 uppercase dark:text-gray-500"
+        class="flex items-center gap-2 px-3 pb-1.5 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400"
         :title="account.email"
       >
         <span class="size-2 shrink-0 rounded-full" :class="accountColorClasses(account.color).dot" aria-hidden="true" />

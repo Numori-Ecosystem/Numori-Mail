@@ -30,7 +30,7 @@
         </UiButton>
       </template>
       <span v-else-if="security.encrypted" class="text-xs text-gray-500 dark:text-gray-400">{{ $t('pgp.read.notSigned') }}</span>
-      <span class="text-xs text-gray-400 dark:text-gray-500">{{ $t(`security.technology.${smime ? 'smime' : 'pgp'}`) }}</span>
+      <span class="text-xs text-gray-500 dark:text-gray-400">{{ $t(`security.technology.${smime ? 'smime' : 'pgp'}`) }}</span>
     </div>
   </div>
 </template>

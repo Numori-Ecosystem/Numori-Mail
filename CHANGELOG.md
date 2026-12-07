@@ -412,6 +412,30 @@ Notable changes to Numori Mail. The format follows
     keeps a key only when it has a user ID for the address asked about.
   - The list no longer shows a paperclip for an encrypted message or a
     signature part.
+- **Export.** Save a message as an .eml file (its menu → Save as file), or
+  a whole folder as an mbox (Settings → Export): mboxrd, as Thunderbird,
+  Apple Mail and mutt read it. Messages are saved exactly as the server has
+  them, so encrypted ones stay encrypted and signatures still verify;
+  messages not yet on the device are listed and fetched for the file, with
+  progress and a Stop button (`app/mail/export.js`).
+- **Accessibility audit** (`npm run a11y`, axe-core, WCAG 2.2 AA): the main
+  screens in both themes at desktop and phone size come out clean.
+  - Zooming is no longer blocked (the viewport had `user-scalable=no`);
+    form fields stay at 16px on touch screens so iOS does not zoom in on
+    focus.
+  - Message rows are named by what they show, with the unread dot, flag,
+    attachment icon and account mark added in words; the snippet is left
+    out to keep them short.
+  - Contrast: sidebar account names, the list's secondary text on a
+    selected row, settings descriptions, the reader's technology label and
+    the shortcut separators.
+  - The keyboard shortcuts list can be scrolled from the keyboard.
+  - Needs numori-ui 0.7.2: selects that work from the keyboard (combobox and
+    listbox), toggle rows that are one switch, and its own contrast fixes.
+- **Smaller desktop package.** The main process is bundled into one file
+  (`scripts/bundle-main.mjs`), so the package no longer copies every
+  production dependency: the app inside Electron went from 160 MB to 6 MB.
+  A test checks the bundle needs nothing but Electron and Node.
 - **S/MIME: signed and encrypted mail** (`app/mail/smime/`, PKI.js and
   node-forge), on every platform, checked both ways against OpenSSL 3.
   - Settings → Encryption → S/MIME: import your certificate and key from a

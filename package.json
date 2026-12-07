@@ -59,7 +59,7 @@
     "open:android": "npx cap open android",
     "open:ios": "npx cap open ios",
     "generate": "nuxt generate",
-    "build:desktop": "nuxt generate && node scripts/oauth-config.mjs && electron-builder --config electron-builder.config.js",
+    "build:desktop": "nuxt generate && node scripts/oauth-config.mjs && node scripts/bundle-main.mjs && electron-builder --config electron-builder.config.js",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "lint": "eslint . --max-warnings 0",
@@ -68,6 +68,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "a11y": "node scripts/a11y.mjs http://localhost:3100",
     "prepare": "husky",
     "version": "node scripts/native-version.mjs && git add android/app/build.gradle ios/App/App.xcodeproj/project.pbxproj"
   },
@@ -114,6 +115,7 @@
     "@nuxt/eslint": "^1.16.0",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.3",
+    "axe-core": "^4.14.1",
     "concurrently": "^10.0.7",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
@@ -122,6 +124,7 @@
     "husky": "^9.1.7",
     "jsdom": "^30.0.1",
     "lint-staged": "^17.3.0",
+    "playwright": "^1.65.1",
     "prettier": "^3.9.6",
     "tailwindcss": "^4.3.3",
     "vitest": "^4.1.10"

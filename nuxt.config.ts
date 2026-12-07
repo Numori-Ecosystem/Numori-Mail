@@ -41,7 +41,9 @@ export default defineNuxtConfig({
         {
           name: 'viewport',
           content:
-            'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover',
+            // Zooming stays allowed (WCAG 1.4.4); main.css keeps fields at
+            // 16px on touch screens so iOS does not zoom in on focus by itself.
+            'width=device-width, initial-scale=1, viewport-fit=cover',
         },
         {
           name: 'description',
@@ -162,6 +164,7 @@ export default defineNuxtConfig({
         'mdi:email-open-outline',
         'mdi:email-outline',
         'mdi:email-plus-outline',
+        'mdi:export-variant',
         'mdi:eye-off-outline',
         'mdi:eye-outline',
         'mdi:file-certificate-outline',

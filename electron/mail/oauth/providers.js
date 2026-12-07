@@ -45,12 +45,22 @@ const here = fileURLToPath(new URL('.', import.meta.url))
  * @property {string} [trustedCertificate] Pinned certificate (development server).
  */
 
+/**
+ * The client IDs file: beside the bundled main process in a package
+ * (electron-dist/), or in electron/ when running from the repository.
+ */
 function clientFile() {
-  try {
-    return JSON.parse(readFileSync(join(here, '..', '..', 'oauth-clients.json'), 'utf8'))
-  } catch {
-    return {}
+  for (const path of [
+    join(here, 'oauth-clients.json'),
+    join(here, '..', '..', 'oauth-clients.json'),
+  ]) {
+    try {
+      return JSON.parse(readFileSync(path, 'utf8'))
+    } catch {
+      // Not there; try the next place.
+    }
   }
+  return {}
 }
 
 /**

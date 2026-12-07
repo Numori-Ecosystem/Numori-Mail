@@ -6,7 +6,7 @@
         <UiIcon name="mdi:close" class="size-5" />
       </UiButton>
     </div>
-    <div class="max-h-[70vh] space-y-5 overflow-y-auto px-5 py-4">
+    <div class="max-h-[70vh] space-y-5 overflow-y-auto px-5 py-4" tabindex="0" role="region" :aria-label="$t('shortcuts.title')">
       <section v-for="group in groups" :key="group">
         <h3 class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">
           {{ $t(`shortcuts.groups.${group}`) }}
@@ -16,7 +16,7 @@
             <dt class="text-gray-700 dark:text-gray-300">{{ $t(`shortcuts.commands.${entry.command}`) }}</dt>
             <dd class="flex items-center gap-1">
               <template v-for="(key, i) in entry.keys" :key="key">
-                <span v-if="i > 0" class="text-xs text-gray-400">{{ entry.chord ? '+' : entry.sequence ? $t('shortcuts.then') : $t('shortcuts.or') }}</span>
+                <span v-if="i > 0" class="text-xs text-gray-500 dark:text-gray-400">{{ entry.chord ? '+' : entry.sequence ? $t('shortcuts.then') : $t('shortcuts.or') }}</span>
                 <UiKbd>{{ key === '⌘' ? modLabel : key }}</UiKbd>
               </template>
             </dd>

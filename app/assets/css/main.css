@@ -43,3 +43,13 @@
     @apply outline-2 outline-offset-2 outline-primary-500 dark:outline-primary-400;
   }
 }
+/* Touch screens: 16px text in fields, or iOS zooms in when one is focused.
+   The viewport allows zooming, so the page cannot simply forbid it. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range']),
+  textarea,
+  select,
+  [contenteditable='true'] {
+    font-size: max(16px, 1em);
+  }
+}

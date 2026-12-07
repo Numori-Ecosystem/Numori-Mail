@@ -108,6 +108,7 @@ const items = computed(() => {
   if (!inRole('archive') && props.can.archive) list.push({ type: 'archive', icon: 'mdi:archive-outline', shortcut: 'E' })
   if (inRole('junk')) list.push({ type: 'notJunk', icon: 'mdi:inbox-arrow-down-outline', shortcut: '!' })
   else if (props.can.junk) list.push({ type: 'junk', icon: 'mdi:alert-octagon-outline', shortcut: '!' })
+  if (props.messages.length === 1) list.push({ type: 'save', icon: 'mdi:content-save-outline' })
   if (inRole('trash')) list.push({ type: 'destroy', icon: 'mdi:delete-forever-outline', shortcut: '⌫', danger: true })
   else list.push({ type: 'trash', icon: 'mdi:delete-outline', shortcut: '⌫', danger: true })
   return list.map((item) => ({ ...item, label: t(`actions.verb.${item.type}`) }))

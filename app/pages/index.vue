@@ -337,6 +337,8 @@ import { addDevStalwartAccount } from '~/mail/transports/devStalwart.js'
 import { ownAddresses, replyRecipients } from '~/mail/compose.js'
 import { foldersFor, serverCriteria } from '~/mail/search.js'
 import { onNotificationOpen, phoneAppBridge } from '~/utils/phoneApp.js'
+import { saveFile } from '~/utils/saveFile.js'
+import { exportFilename } from '~/mail/export.js'
 
 const { t } = useI18n()
 const colorMode = useColorMode()
@@ -357,6 +359,7 @@ actions = useActions(sync)
 const toast = useToast()
 const compose = useCompose({ sync, actions, accounts: mailbox.accounts })
 provide('compose', compose)
+provide('sync', sync)
 
 // Keep the open folder live (IDLE) and refresh it when it is opened.
 watch(
@@ -689,7 +692,25 @@ function onMenuAction(type) {
   const ids = menu.ids
   closeMenu()
   if (RESPONSES.has(type)) respondTo(type, ids[0])
+  else if (type === 'save') saveMessage(ids[0])
   else act(type, ids)
+}
+
+/** Save a message as an .eml file, exactly as the server has it. */
+async function saveMessage(id) {
+  try {
+    const message = await db.messages.get(id)
+    const body = (await db.bodies.get(id)) ?? (await sync.fetchBody(id))
+    if (!message || !body?.raw) throw new Error('No message')
+    await saveFile({
+      name: exportFilename(message.subject || t('list.noSubject'), 'eml'),
+      bytes: body.raw,
+      title: t('actions.verb.save'),
+    })
+  } catch (error) {
+    console.warn('[save] message', error)
+    toast.show(t('actions.saveFailed'), { type: 'error', icon: 'mdi:alert-circle-outline' })
+  }
 }
 
 function onMenuMove(folder) {

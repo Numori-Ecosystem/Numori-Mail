@@ -17,6 +17,9 @@ Part of the [Numori ecosystem](https://numori.app). Licensed under the
   device and every account is already set up. Numori cannot read them.
 - **Nothing reads your mail.** Messages travel between this device and your mail
   server. Numori's servers never see them.
+- **Your mail, yours to take.** Save any message as an .eml file, or a whole
+  folder as an mbox (Settings → Export), exactly as the server has it, for
+  Thunderbird, Apple Mail or any other mail program.
 - **Notifications from the device.** New mail is noticed by the app itself (and
   on phones, by a background check while the app is closed), not pushed
   through a server. They can leave out the sender and subject for lock screens.
@@ -231,19 +234,22 @@ npm link numori-ui
 
 ## Scripts
 
-| Script                 | What it does                           |
-| ---------------------- | -------------------------------------- |
-| `npm run dev`          | Dev server on `0.0.0.0:3000`           |
-| `npm run dev:db`       | Start PostgreSQL and Stalwart          |
-| `npm run dev:db:stop`  | Stop them                              |
-| `npm run build`        | Build the SPA and the account API      |
-| `npm run generate`     | Static SPA build (`.output/public`)    |
-| `npm run lint`         | ESLint, zero warnings tolerated        |
-| `npm run format`       | Prettier over everything except `.vue` |
-| `npm test`             | Vitest                                 |
-| `npm run core`         | Build the Rust mail core and bindings  |
-| `npm run core:test`    | The mail core's unit tests             |
-| `npm run build:phones` | Core for Android and iOS, SPA, sync    |
+| Script                  | What it does                           |
+| ----------------------- | -------------------------------------- |
+| `npm run dev`           | Dev server on `0.0.0.0:3000`           |
+| `npm run dev:db`        | Start PostgreSQL and Stalwart          |
+| `npm run dev:db:stop`   | Stop them                              |
+| `npm run build`         | Build the SPA and the account API      |
+| `npm run generate`      | Static SPA build (`.output/public`)    |
+| `npm run lint`          | ESLint, zero warnings tolerated        |
+| `npm run format`        | Prettier over everything except `.vue` |
+| `npm test`              | Vitest                                 |
+| `npm run core`          | Build the Rust mail core and bindings  |
+| `npm run core:test`     | The mail core's unit tests             |
+| `npm run build:phones`  | Core for Android and iOS, SPA, sync    |
+| `npm run build:desktop` | SPA, main-process bundle, packages     |
+| `npm run a11y`          | axe-core audit (needs the dev server)  |
+| `npm run smime:roots`   | Refresh Mozilla's S/MIME roots         |
 
 ## Project structure
 
@@ -312,6 +318,24 @@ electron/
 On Android and iOS the same session API is provided by the Rust mail core in
 `mail-core/` (IMAP, POP3, SMTP), which the apps call through UniFFI. See
 [mail-core/README.md](mail-core/README.md).
+
+### Accessibility
+
+The interface aims at WCAG 2.2 AA. `npm run a11y` audits the main screens
+with axe-core, in light and dark themes, at desktop and phone size, with the
+sample mailboxes (start `npm run dev` first; it uses port 3100 by default,
+or pass the URL). Everything also works from the keyboard: the shortcuts
+(press ? in the app), arrow keys in the list, menus and selects, and Escape
+to back out. The message list is a listbox whose rows say, for screen
+readers, what the unread dot and the icons show. Zooming is never blocked.
+A message's own HTML is the sender's and is not audited.
+
+### Desktop package
+
+`npm run build:desktop` bundles the main process (`scripts/bundle-main.mjs`,
+esbuild) with the shared modules and the four libraries it uses, so the
+package carries no node_modules: about 6 MB of app beside Electron itself.
+Development runs `electron/main.js` unbundled.
 
 ### Security notes
 

@@ -54,11 +54,11 @@
                 <UiIcon :name="item.icon" class="size-5 shrink-0 opacity-70" aria-hidden="true" />
                 <span class="min-w-0">
                   <span class="block truncate">{{ item.label }}</span>
-                  <span class="mt-0.5 block truncate text-xs text-gray-400 dark:text-gray-500">{{ item.description }}</span>
+                  <span class="mt-0.5 block truncate text-xs" :class="active === item.id ? 'text-gray-600 dark:text-gray-400' : 'text-gray-500 dark:text-gray-400'">{{ item.description }}</span>
                 </span>
               </button>
             </li>
-            <li v-if="!filtered.length" class="px-3 py-6 text-center text-sm text-gray-400 dark:text-gray-500">
+            <li v-if="!filtered.length" class="px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
               {{ $t('settings.noResults', { query: filter }) }}
             </li>
           </ul>
@@ -71,6 +71,7 @@
           <SettingsReading v-else-if="active === 'reading'" />
           <SettingsWriting v-else-if="active === 'writing'" />
           <SettingsEncryption v-else-if="active === 'encryption'" :accounts="accounts" />
+          <SettingsExport v-else-if="active === 'export'" :accounts="accounts" />
           <SettingsAccounts
             v-else-if="active === 'accounts'"
             :accounts="accounts"
@@ -118,6 +119,7 @@ const sections = computed(() => [
   { id: 'reading', icon: 'mdi:email-open-outline', keywords: 'read mark remote images content privacy tracking senders' },
   { id: 'writing', icon: 'mdi:pencil-outline', keywords: 'send undo delay attachment check compose' },
   { id: 'encryption', icon: 'mdi:lock-outline', keywords: 'encryption openpgp pgp gpg gnupg key keys sign signature encrypt autocrypt wkd passphrase public private import export s/mime smime certificate p12 pfx authority' },
+  { id: 'export', icon: 'mdi:export-variant', keywords: 'export backup mbox eml save download folder archive thunderbird' },
   { id: 'about', icon: 'mdi:information-outline', keywords: 'version licence about privacy' },
 ].map((s) => ({ ...s, label: t(`settings.sections.${s.id}.label`), description: t(`settings.sections.${s.id}.description`) })))
 

@@ -19,7 +19,6 @@
     :aria-selected="selected ? 'true' : 'false'"
     :aria-setsize="setSize"
     :aria-posinset="posInSet"
-    :aria-label="accessibleLabel"
     :draggable="swipeable ? 'false' : 'true'"
     class="group relative flex h-full cursor-pointer gap-3 border-b border-gray-100 px-4 py-3 select-none dark:border-gray-800/70"
     :class="[
@@ -64,6 +63,7 @@
     </div>
 
     <div class="min-w-0 flex-1">
+      <span v-if="statusText" class="sr-only">{{ statusText }}, </span>
       <div class="flex items-baseline gap-2">
         <span
           class="min-w-0 flex-1 truncate text-sm"
@@ -72,7 +72,7 @@
         >
         <time
           class="shrink-0 text-xs tabular-nums"
-          :class="message.unread ? 'font-semibold text-primary-700 dark:text-primary-300' : 'text-gray-500 dark:text-gray-400'"
+          :class="message.unread ? 'font-semibold text-primary-700 dark:text-primary-300' : quiet"
           :datetime="new Date(message.date).toISOString()"
           >{{ formatListDate(message.date, { now, locale }) }}</time
         >
@@ -81,13 +81,14 @@
         <span
           class="min-w-0 flex-1 truncate text-sm"
           :class="message.unread ? 'font-medium text-gray-900 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'"
-          >{{ message.subject || $t('list.noSubject') }}</span
+          ><span class="sr-only">, </span>{{ message.subject || $t('list.noSubject') }}</span
         >
+        <span v-if="detailText" class="sr-only">, {{ detailText }}</span>
         <UiIcon v-if="message.answered" name="mdi:reply" class="size-3.5 shrink-0 text-gray-400" aria-hidden="true" />
         <UiIcon v-if="message.hasAttachments" name="mdi:paperclip" class="size-3.5 shrink-0 text-gray-400" aria-hidden="true" />
         <UiIcon v-if="message.flagged" name="mdi:flag" class="size-3.5 shrink-0 text-warning-600 dark:text-warning-400" aria-hidden="true" />
       </div>
-      <p class="truncate text-xs text-gray-500 dark:text-gray-400">{{ message.snippet }}</p>
+      <p class="truncate text-xs" :class="quiet" aria-hidden="true">{{ message.snippet }}</p>
     </div>
   </div>
   </div>
@@ -100,9 +101,10 @@
  *
  * It is an `option` in the list's listbox. Focus stays on the list itself
  * (`aria-activedescendant` points here), which is what lets a virtualised list
- * be keyboard-navigable even though most rows are not in the DOM. The
- * accessible label reads the row the way a sighted user scans it — unread
- * state first — rather than in DOM order.
+ * be keyboard-navigable even though most rows are not in the DOM. Its
+ * name is what the row shows (sender, date, subject), with what the dots and
+ * icons mean added for screen readers: unread and flagged first, then
+ * attachments and the account. The snippet is left out, to keep it short.
  *
  * Rows can be dragged (onto a folder in the sidebar) and right-clicked for a
  * menu; the list decides what those mean.
@@ -223,18 +225,29 @@ function onClick(event) {
   emit('select', event)
 }
 
-const accessibleLabel = computed(() =>
+/** Read before the row: what the dot and the check mark show. */
+const statusText = computed(() =>
   [
     props.checked ? t('list.a11y.checked') : null,
     props.message.unread ? t('list.a11y.unread') : null,
     props.message.flagged ? t('list.a11y.flagged') : null,
-    heading.value,
-    props.message.subject || t('list.noSubject'),
-    formatListDate(props.message.date, { now: props.now, locale: locale.value }),
+  ]
+    .filter(Boolean)
+    .join(', '),
+)
+
+/** Read after the subject: what the icons and the colour mark show. */
+const detailText = computed(() =>
+  [
     props.message.hasAttachments ? t('list.a11y.attachment') : null,
     props.showAccount && props.account ? props.account.name : null,
   ]
     .filter(Boolean)
     .join(', '),
+)
+
+/** Secondary text: darker on a selected row's tint, to keep its contrast. */
+const quiet = computed(() =>
+  props.selected || props.checked ? 'text-gray-600 dark:text-gray-400' : 'text-gray-500 dark:text-gray-400',
 )
 </script>

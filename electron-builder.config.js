@@ -1,10 +1,10 @@
 /**
  * Desktop packaging, adapted from numori-notes.
  *
- * `files` includes the shared mail modules under app/mail, because the main
- * process imports the error codes, the flag helpers and the preview builder
- * from there rather than keeping second copies, and runs the JMAP transport,
- * which is shared with the phone apps.
+ * The package holds the built page (.output/public) and the main process
+ * bundled into one file with the modules it imports, from app/mail and
+ * node_modules alike (scripts/bundle-main.mjs, run by `npm run
+ * build:desktop`). No node_modules are copied.
  *
  * @type {import('electron-builder').Configuration}
  */
@@ -14,24 +14,13 @@ export default {
   directories: {
     output: 'dist-electron',
   },
-  files: [
-    '.output/public/**/*',
-    'electron/**/*',
-    '!electron/**/__tests__/**',
-    // Every app/ module the main process imports; test/__tests__/packaging.test.js
-    // fails when one is missing.
-    'app/mail/errors.js',
-    'app/mail/transport.js',
-    'app/mail/mime/envelope.js',
-    'app/mail/oauth/providers.js',
-    'app/mail/pgp/wkd.js',
-    'app/mail/setup/discover.js',
-    'app/mail/setup/providers.js',
-    'app/mail/setup/signInTest.js',
-    'app/mail/transports/jmap.js',
-    'app/mail/transports/ews/*.js',
-    'package.json',
-  ],
+  // The main process is bundled (scripts/bundle-main.mjs), so the package
+  // needs no node_modules at all; test/__tests__/packaging.test.js checks
+  // the bundle leaves nothing out.
+  files: ['.output/public/**/*', 'electron-dist/**/*', 'package.json', '!node_modules/**/*'],
+  extraMetadata: { main: 'electron-dist/main.mjs' },
+  // Nothing native to rebuild: the bundle is plain JavaScript.
+  npmRebuild: false,
   protocols: [{ name: 'Email', schemes: ['mailto'] }],
   icon: 'icons/icon.png',
   mac: {

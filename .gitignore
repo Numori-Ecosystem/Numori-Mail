@@ -8,6 +8,7 @@ dist
 
 # Electron build output
 dist-electron
+electron-dist
 
 # Rust build output
 native/**/target

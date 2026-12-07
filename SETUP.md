@@ -188,6 +188,12 @@ export NUMORI_GOOGLE_CLIENT_ID=… NUMORI_GOOGLE_CLIENT_SECRET=…
 npm run build:desktop        # output in dist-electron/
 ```
 
+This builds the page, bundles the main process into `electron-dist/`
+(`scripts/bundle-main.mjs`), and packages both, with no node_modules. To try
+a package without signing it: `CSC_IDENTITY_AUTO_DISCOVERY=false npx
+electron-builder --config electron-builder.config.js --dir` after
+`npx nuxt generate && node scripts/bundle-main.mjs`.
+
 A provider without a client ID is not offered by the build.
 
 ### macOS signing and notarisation
@@ -295,6 +301,7 @@ LAN need; the wording is in `ios/App/App/Info.plist`
 - [ ] `npm test`, `npm run lint`, `npm run core:test` pass, with the
       development servers running (`npm run dev:db`, `npm run dev:mail:setup`,
       `npm run dev:exchange`) so the contract suites run instead of skipping.
+- [ ] `npm run a11y` passes (with `npm run dev -- --port 3100` running).
 - [ ] `npm run smime:roots`, and commit `app/mail/smime/roots.js` if it
       changed: the S/MIME root certificates, from Mozilla's list (CCADB),
       so authorities Mozilla added or distrusted since the last release are

@@ -138,7 +138,8 @@
       "reply": "Reply",
       "replyAll": "Reply all",
       "forward": "Forward",
-      "edit": "Edit draft"
+      "edit": "Edit draft",
+      "save": "Save as file (.eml)"
     },
     "done": {
       "read": "Marked as read | {count} marked as read",
@@ -169,7 +170,8 @@
       "body": "This message will be removed from the server. You can undo for a few seconds afterwards. | These messages will be removed from the server. You can undo for a few seconds afterwards.",
       "confirm": "Delete permanently",
       "cancel": "Cancel"
-    }
+    },
+    "saveFailed": "The message could not be saved. It may not be downloaded, and the server can’t be reached."
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -502,6 +504,10 @@
       "encryption": {
         "label": "Encryption",
         "description": "OpenPGP and S/MIME, signing and encrypting"
+      },
+      "export": {
+        "label": "Export",
+        "description": "Save folders as files"
       }
     },
     "general": {
@@ -683,6 +689,20 @@
       },
       "preferred": "When both are possible",
       "preferredHint": "For an address with an OpenPGP key and an S/MIME certificate"
+    },
+    "export": {
+      "description": "Save a folder as an mbox file, which Thunderbird, Apple Mail and most other mail programs can import.",
+      "noAccounts": "Add an account first.",
+      "account": "Account",
+      "folder": "Folder",
+      "start": "Export folder",
+      "cancel": "Stop",
+      "listing": "Finding every message in the folder…",
+      "progressLabel": "Export progress",
+      "progress": "{done} of {total} messages",
+      "done": "Exported one message | Exported {count} messages",
+      "doneWithFailures": "Exported {count} messages. {failed} could not be fetched and are missing from the file.",
+      "note": "Messages are saved exactly as the server has them: encrypted messages stay encrypted, and signatures still verify. Messages not yet on this device are fetched from the server for the file, so the account needs to be online. To save one message, right-click it and choose Save as file."
     }
   },
   "account": {
