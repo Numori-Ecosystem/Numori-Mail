@@ -62,6 +62,21 @@
         {{ problem }}
       </UiAlert>
 
+      <!-- OpenPGP: who has no key, and what is not encrypted -->
+      <UiAlert v-if="protection.encrypt && security.missing.length" color="amber" icon="mdi:key-alert-outline" class="mx-4 my-2" data-testid="pgp-missing">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="min-w-0 flex-1">{{ $t('pgp.compose.missing', { list: security.missing.join(', ') }, security.missing.length) }}</span>
+          <UiButton v-if="canLookup" size="xs" variant="outline" color="gray" :loading="compose.lookingUp.value" @click="lookupKeys">
+            {{ $t('pgp.compose.lookUp') }}
+          </UiButton>
+          <UiButton size="xs" variant="ghost" color="gray" @click="compose.setEncrypt(false)">{{ $t('pgp.compose.dontEncrypt') }}</UiButton>
+        </div>
+      </UiAlert>
+      <p v-else-if="protection.encrypt" class="mx-4 my-1 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400" data-testid="pgp-encrypting">
+        <UiIcon name="mdi:lock-outline" class="size-3.5 shrink-0 text-green-600 dark:text-green-400" aria-hidden="true" />
+        {{ $t('pgp.compose.encrypting') }}
+      </p>
+
       <MailEditor
         ref="editorRef"
         v-model="draft.html"
@@ -154,6 +169,36 @@
         </UiButton>
       </UiTooltip>
       <input ref="fileRef" type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" @change="onFiles" >
+      <template v-if="security.ownKey">
+        <UiTooltip :text="protection.encrypt ? $t('pgp.compose.encryptOn') : $t('pgp.compose.encryptOff')" position="top">
+          <UiButton
+            variant="ghost"
+            :color="protection.encrypt ? 'primary' : 'gray'"
+            size="sm"
+            icon-only
+            :aria-label="$t('pgp.compose.encrypt')"
+            :aria-pressed="protection.encrypt ? 'true' : 'false'"
+            data-testid="pgp-encrypt"
+            @click="compose.setEncrypt(!protection.encrypt)"
+          >
+            <UiIcon :name="protection.encrypt ? 'mdi:lock-outline' : 'mdi:lock-open-variant-outline'" class="size-5" />
+          </UiButton>
+        </UiTooltip>
+        <UiTooltip :text="protection.sign ? $t('pgp.compose.signOn') : $t('pgp.compose.signOff')" position="top">
+          <UiButton
+            variant="ghost"
+            :color="protection.sign ? 'primary' : 'gray'"
+            size="sm"
+            icon-only
+            :aria-label="$t('pgp.compose.sign')"
+            :aria-pressed="protection.sign ? 'true' : 'false'"
+            data-testid="pgp-sign"
+            @click="compose.setSign(!protection.sign)"
+          >
+            <UiIcon :name="protection.sign ? 'mdi:check-decagram-outline' : 'mdi:decagram-outline'" class="size-5" />
+          </UiButton>
+        </UiTooltip>
+      </template>
       <span class="min-w-0 flex-1 truncate text-xs text-gray-500 dark:text-gray-400" role="status">
         {{ savedLabel }}
       </span>
@@ -240,6 +285,19 @@ function onFrom(value) {
   compose.setFrom(accountId, identityId || null)
 }
 
+// ── OpenPGP ──
+const security = computed(() => compose.security.value)
+const protection = computed(() => compose.effective.value)
+const pgp = usePgp()
+const canLookup = pgp.canLookup()
+const toast = useToast()
+
+async function lookupKeys() {
+  const wanted = security.value.missing.length
+  const found = await compose.lookupMissing()
+  if (found < wanted) toast.show(t('pgp.compose.notFound', { count: wanted - found }, wanted - found), { icon: 'mdi:key-alert-outline' })
+}
+
 // ── Fields ──
 const subjectId = useId()
 const toRef = ref(null)
@@ -324,8 +382,8 @@ async function onSend(force = false) {
   if (result.errors?.length) {
     const first = result.errors[0]
     problem.value =
-      first === 'invalidRecipients'
-        ? t('compose.errors.invalidRecipients', { list: result.invalid.join(', ') })
+      first === 'invalidRecipients' || first === 'missingKeys'
+        ? t(`compose.errors.${first}`, { list: result.invalid.join(', ') })
         : t(`compose.errors.${first}`)
     scrollRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
     if (first === 'noRecipients') toRef.value?.focus()

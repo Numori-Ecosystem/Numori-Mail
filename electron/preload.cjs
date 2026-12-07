@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     oauthProviders: () => ipcRenderer.invoke('mail:oauthProviders'),
     oauthSignIn: (request) => ipcRenderer.invoke('mail:oauthSignIn', request),
     test: (config) => ipcRenderer.invoke('mail:test', config),
+    lookupKey: (request) => ipcRenderer.invoke('mail:lookupKey', request),
     onEvent: (callback) => {
       const listener = (_event, payload) => callback(payload)
       ipcRenderer.on('mail:event', listener)

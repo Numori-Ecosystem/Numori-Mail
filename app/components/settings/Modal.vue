@@ -70,6 +70,7 @@
           <SettingsNotifications v-else-if="active === 'notifications'" :accounts="accounts" />
           <SettingsReading v-else-if="active === 'reading'" />
           <SettingsWriting v-else-if="active === 'writing'" />
+          <SettingsEncryption v-else-if="active === 'encryption'" :accounts="accounts" />
           <SettingsAccounts
             v-else-if="active === 'accounts'"
             :accounts="accounts"
@@ -116,6 +117,7 @@ const sections = computed(() => [
   { id: 'notifications', icon: 'mdi:bell-outline', keywords: 'notifications alerts new mail lock screen preview sound badge' },
   { id: 'reading', icon: 'mdi:email-open-outline', keywords: 'read mark remote images content privacy tracking senders' },
   { id: 'writing', icon: 'mdi:pencil-outline', keywords: 'send undo delay attachment check compose' },
+  { id: 'encryption', icon: 'mdi:lock-outline', keywords: 'encryption openpgp pgp gpg gnupg key keys sign signature encrypt autocrypt wkd passphrase public private import export' },
   { id: 'about', icon: 'mdi:information-outline', keywords: 'version licence about privacy' },
 ].map((s) => ({ ...s, label: t(`settings.sections.${s.id}.label`), description: t(`settings.sections.${s.id}.description`) })))
 

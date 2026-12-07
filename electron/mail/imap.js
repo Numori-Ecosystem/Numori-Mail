@@ -100,9 +100,23 @@ function* parts(node) {
   for (const child of node.childNodes ?? []) yield* parts(child)
 }
 
+/** Signature parts (OpenPGP, S/MIME), which are not attachments. */
+const SIGNATURES = new Set([
+  'application/pgp-signature',
+  'application/pkcs7-signature',
+  'application/x-pkcs7-signature',
+])
+/**
+ * Whether any leaf part is an attachment. An encrypted message's parts and
+ * a signature are its envelope, not attachments; what is inside is only
+ * known once it is opened.
+ */
 function hasAttachments(structure) {
+  if (structure?.type === 'multipart/encrypted') return false
   for (const node of parts(structure)) {
+    if (node.type === 'multipart/encrypted') return false
     if (node.childNodes?.length) continue
+    if (SIGNATURES.has(node.type)) continue
     if (node.disposition === 'attachment') return true
     const [major] = (node.type || '').split('/')
     if (major !== 'text' && major !== 'multipart' && node.disposition !== 'inline') return true

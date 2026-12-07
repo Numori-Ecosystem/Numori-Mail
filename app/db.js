@@ -41,7 +41,9 @@
  *                devices see it; this table is what the composer edits.
  * • outbox     — Messages on their way to the server. See app/mail/outbox.js.
  * • contacts   — Addresses seen or written to, for recipient suggestions.
- * • keys       — OpenPGP / S/MIME keys. Never synced to the Numori account.
+ * • keys       — OpenPGP / S/MIME keys, indexed by the addresses they belong
+ *                to. Secret keys are stored passphrase-protected. Never
+ *                synced to the Numori account. See app/mail/pgp/keyring.js.
  * • actions    — Changes the user made that the server has not confirmed yet
  *                (flags, moves, deletions), in order, so they survive a
  *                restart and an offline spell. See app/mail/actions.js.
@@ -91,6 +93,11 @@ export function createDb(name = DB_NAME) {
   // ── Version 3 — drafts being written ─────────────────────────────────────
   db.version(3).stores({
     drafts: 'id, accountId, updatedAt',
+  })
+
+  // ── Version 4 — keys found by the addresses they belong to ───────────────
+  db.version(4).stores({
+    keys: 'id, type, fingerprint, *emails',
   })
 
   // Accounts note when their synced settings last changed (accountSync.js).

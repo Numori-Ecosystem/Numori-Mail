@@ -11,8 +11,18 @@
  * Inline images (`cid:` references) are turned into blob URLs from the
  * message's own attachments, revoked again when the message changes, so
  * they need no network at all.
+ *
+ * OpenPGP messages are opened here (app/mail/pgp/mime.js): decrypted with
+ * your key, or their signature checked, each time the message is shown;
+ * the decrypted text is never stored. `security` says what was found, and
+ * the reader shows it. A key that has to be unlocked first, or a signer's
+ * key looked up, opens the message again once that is done. A sender's key
+ * in an Autocrypt header is kept for writing back to them.
  */
 import { listedAttachments, parseForReading, sanitizeMail, textBlocks } from '~/mail/mime/render.js'
+import { openMessage, pgpKind } from '~/mail/pgp/mime.js'
+import { autocryptFrom } from '~/mail/pgp/autocrypt.js'
+import { bytesToBinary, parseHeaders, splitEntity } from '~/mail/mime/raw.js'
 
 /**
  * @param {object} options
@@ -48,31 +58,100 @@ export const useMessageView = ({ message, body }) => {
     cidUrls.value = map
   }
 
+  const pgp = usePgp()
+  /** What OpenPGP found: null for an ordinary message (pgp/mime.js OpenedMessage, without `raw`). */
+  const security = shallowRef(null)
+
+  /** Keep the sender's Autocrypt key, if the message has one. */
+  function learnAutocrypt(raw, row) {
+    const from = row?.from?.address
+    if (!from) return
+    const { header } = splitEntity(bytesToBinary(raw.subarray(0, 65536)))
+    const found = autocryptFrom(parseHeaders(header), from)
+    if (found) pgp.keyring.learnAutocrypt({ ...found, date: row.date ?? 0 }).catch(() => {})
+  }
+
+  async function load() {
+    revoke()
+    const row = body.value
+    const current = message.value
+    if (!row) {
+      parsed.value = null
+      security.value = null
+      return
+    }
+    if (!row.raw) {
+      // Older or sample rows without raw bytes: show what was cached.
+      parsed.value = { html: row.html, text: row.text ?? '', attachments: [] }
+      security.value = null
+      return
+    }
+    parsing.value = true
+    try {
+      learnAutocrypt(row.raw, current)
+      let raw = row.raw
+      let found = null
+      if (pgpKind(raw)) {
+        const opened = await openMessage(raw, pgp.keyring, { from: current?.from?.address })
+        if (opened) {
+          const { raw: inner, ...rest } = opened
+          found = rest
+          raw = inner
+        }
+      }
+      // Could not be opened: nothing to show but why.
+      const result = raw ? await parseForReading(raw) : { html: null, text: '', attachments: [] }
+      if (body.value?.id === row.id) {
+        makeCidUrls(result.attachments)
+        parsed.value = result
+        security.value = found
+      }
+    } finally {
+      parsing.value = false
+    }
+  }
+
   watch(
     () => body.value?.id,
-    async () => {
-      revoke()
+    () => {
       parsed.value = null
-      const row = body.value
-      if (!row) return
-      if (!row.raw) {
-        // Older or sample rows without raw bytes: show what was cached.
-        parsed.value = { html: row.html, text: row.text ?? '', attachments: [] }
-        return
-      }
-      parsing.value = true
-      try {
-        const result = await parseForReading(row.raw)
-        if (body.value?.id === row.id) {
-          makeCidUrls(result.attachments)
-          parsed.value = result
-        }
-      } finally {
-        parsing.value = false
-      }
+      security.value = null
+      load()
     },
     { immediate: true },
   )
+
+  // Keys changed (unlocked, imported, looked up): open an OpenPGP message again.
+  watch(pgp.revision, () => {
+    if (security.value) load()
+  })
+
+  /** Unlock the key the open message was encrypted to; it then opens by itself. */
+  // With several of your keys among its recipients (yours and the sender's,
+  // when you sent it to yourself from another address), the key of an
+  // address it was sent to comes first.
+  const unlock = () => {
+    const locked = security.value?.lockedKeys ?? []
+    const to = new Set(
+      [...(message.value?.to ?? []), ...(message.value?.cc ?? [])].map((a) =>
+        String(a.address ?? '').toLowerCase(),
+      ),
+    )
+    return pgp.unlock(locked.find((r) => r.emails.some((e) => to.has(e))) ?? locked[0])
+  }
+
+  /** Look the sender's key up online, to check an unknown signature. */
+  const lookingUp = ref(false)
+  const lookupSigner = async () => {
+    const address = message.value?.from?.address
+    if (!address) return null
+    lookingUp.value = true
+    try {
+      return await pgp.lookup(address)
+    } finally {
+      lookingUp.value = false
+    }
+  }
 
   onScopeDispose(revoke)
 
@@ -122,6 +201,11 @@ export const useMessageView = ({ message, body }) => {
 
   return {
     parsing,
+    security,
+    unlock,
+    lookupSigner,
+    lookingUp,
+    canLookup: pgp.canLookup(),
     html: computed(() => sanitised.value?.html ?? null),
     blockedRemote: computed(() => sanitised.value?.blockedRemote ?? 0),
     remoteAllowed,

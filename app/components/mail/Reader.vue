@@ -73,6 +73,15 @@
         </UiAlert>
         <template v-else-if="body">
           <div class="space-y-4">
+            <!-- OpenPGP: encrypted, signed, or why it could not be opened -->
+            <MailSecurityStatus
+              :security="view.security.value"
+              :can-lookup="view.canLookup"
+              :looking-up="view.lookingUp.value"
+              @unlock="view.unlock"
+              @lookup="lookupSigner"
+            />
+
             <!-- Remote content held back -->
             <div
               v-if="view.blockedRemote.value && !view.remoteAllowed.value"
@@ -104,7 +113,7 @@
               @link="onLink"
             />
             <MailTextBody v-else-if="view.blocks.value.length" :blocks="view.blocks.value" @link="onLink" />
-            <p v-else class="text-sm text-gray-500 italic dark:text-gray-400">{{ $t('reader.emptyBody') }}</p>
+            <p v-else-if="!view.security.value?.problem" class="text-sm text-gray-500 italic dark:text-gray-400">{{ $t('reader.emptyBody') }}</p>
 
             <MailAttachments :attachments="view.attachments.value" />
           </div>
@@ -193,6 +202,13 @@ function onLink({ href, text }) {
   const mismatch = linkMismatch(href, text)
   if (mismatch) pendingLink.value = { href, mismatch }
   else openExternal(href)
+}
+
+const toast = useToast()
+
+async function lookupSigner() {
+  const row = await view.lookupSigner()
+  if (!row) toast.show(t('pgp.read.notFound'), { icon: 'mdi:key-remove' })
 }
 
 function confirmLink() {

@@ -190,6 +190,9 @@ fn disposition(structure: &BodyStructure<'_>) -> Option<String> {
     common.disposition.as_ref().map(|d| lower(&d.ty))
 }
 
+/// Signature parts (OpenPGP, S/MIME), which are not attachments.
+const SIGNATURES: [&str; 3] = ["pgp-signature", "pkcs7-signature", "x-pkcs7-signature"];
+
 fn content_type(structure: &BodyStructure<'_>) -> (String, String) {
     let common = match structure {
         BodyStructure::Basic { common, .. }
@@ -201,10 +204,17 @@ fn content_type(structure: &BodyStructure<'_>) -> (String, String) {
 }
 
 /// Whether any leaf part is an attachment (as electron/mail/imap.js decides).
+/// An encrypted message's parts and a signature are the message's envelope,
+/// not attachments; what is inside is only known once it is opened.
 pub fn has_attachments(structure: &BodyStructure<'_>) -> bool {
     match structure {
+        BodyStructure::Multipart { .. } if content_type(structure).1 == "encrypted" => false,
         BodyStructure::Multipart { bodies, .. } => bodies.iter().any(has_attachments),
         other => {
+            let (major, minor) = content_type(other);
+            if major == "application" && SIGNATURES.contains(&minor.as_str()) {
+                return false;
+            }
             let disposition = disposition(other);
             if disposition.as_deref() == Some("attachment") {
                 return true;

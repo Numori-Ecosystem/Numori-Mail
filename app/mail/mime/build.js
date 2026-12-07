@@ -142,8 +142,12 @@ export function encodeQuotedPrintable(text) {
       bytes.forEach((byte, i) => {
         const last = i === bytes.length - 1
         // Trailing space or tab must be encoded, or mail servers strip it.
+        // A line starting "From " gets a ">" added by some mail stores
+        // (mbox), which would break a signature over it.
+        const fromLine = i === 0 && byte === 70 && line.startsWith('From ')
         const plain =
-          (byte >= 33 && byte <= 126 && byte !== 61) || ((byte === 32 || byte === 9) && !last)
+          ((byte >= 33 && byte <= 126 && byte !== 61) || ((byte === 32 || byte === 9) && !last)) &&
+          !fromLine
         const piece = plain
           ? String.fromCharCode(byte)
           : `=${byte.toString(16).toUpperCase().padStart(2, '0')}`
@@ -211,11 +215,28 @@ function attachmentPart({
   return [...headers, '', wrapBase64(bytesToBase64(bytes))].join(CRLF)
 }
 
-function multipart(subtype, parts) {
+/**
+ * A multipart body around complete parts (each its header lines, a blank
+ * line and its body).
+ *
+ * @param {string} subtype
+ * @param {string[]} parts
+ * @param {object} [options]
+ * @param {string} [options.params] More Content-Type parameters, e.g.
+ *   `protocol="application/pgp-signature"; micalg=pgp-sha256`.
+ * @param {string} [options.preamble] Text before the first part, which only
+ *   mail programs that cannot read the parts show.
+ * @returns {{ header: string, body: string }}
+ */
+export function multipart(subtype, parts, { params, preamble } = {}) {
   const boundary = `----=_numori_${randomToken(8)}`
+  // With more parameters the boundary goes on a line of its own, within 78.
+  const extra = params ? `; ${params};${CRLF} ` : '; '
+  const lines = parts.map((p) => `--${boundary}${CRLF}${p}`)
+  if (preamble) lines.unshift(preamble)
   return {
-    header: `Content-Type: multipart/${subtype}; boundary="${boundary}"`,
-    body: [...parts.map((p) => `--${boundary}${CRLF}${p}`), `--${boundary}--`, ''].join(CRLF),
+    header: `Content-Type: multipart/${subtype}${extra}boundary="${boundary}"`,
+    body: [...lines, `--${boundary}--`, ''].join(CRLF),
   }
 }
 
@@ -254,7 +275,22 @@ function splitPart(part) {
  * @param {boolean} [options.includeBcc] Keep Bcc in the header (for drafts).
  * @returns {{ raw: Uint8Array, messageId: string }}
  */
-export function buildMessage(draft, { includeBcc = false } = {}) {
+export function buildMessage(draft, options = {}) {
+  const { headers, content, messageId } = buildMessageParts(draft, options)
+  return { raw: assembleMessage(headers, content), messageId }
+}
+
+/**
+ * A message in two pieces: its header lines, and its content as one complete
+ * MIME entity (Content-Type and the other content fields, a blank line, the
+ * body). Signing and encryption replace the content and keep the headers.
+ *
+ * @param {MessageDraft} draft
+ * @param {object} [options]
+ * @param {boolean} [options.includeBcc]
+ * @returns {{ headers: string[], content: string, messageId: string }}
+ */
+export function buildMessageParts(draft, { includeBcc = false } = {}) {
   const messageId = draft.messageId ?? createMessageId(draft.from.address)
   const headers = [
     `Date: ${formatDate(draft.date ?? Date.now())}`,
@@ -281,6 +317,17 @@ export function buildMessage(draft, { includeBcc = false } = {}) {
     body = multipart('mixed', [inner, ...draft.attachments.map(attachmentPart)])
   }
 
-  const source = `${headers.join(CRLF)}${CRLF}${body.header}${CRLF}${CRLF}${body.body}`
-  return { raw: encoder.encode(source.endsWith(CRLF) ? source : source + CRLF), messageId }
+  return { headers, content: `${body.header}${CRLF}${CRLF}${body.body}`, messageId }
+}
+
+/**
+ * Header lines and a content entity joined into the message's bytes.
+ *
+ * @param {string[]} headers
+ * @param {string} content
+ * @returns {Uint8Array}
+ */
+export function assembleMessage(headers, content) {
+  const source = `${headers.join(CRLF)}${CRLF}${content}`
+  return encoder.encode(source.endsWith(CRLF) ? source : source + CRLF)
 }

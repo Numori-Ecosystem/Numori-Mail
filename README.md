@@ -23,6 +23,12 @@ Part of the [Numori ecosystem](https://numori.app). Licensed under the
   On phones the background check covers IMAP accounts; JMAP and Exchange
   notify while the app runs.
 
+- **OpenPGP.** Sign and encrypt with PGP/MIME, read signed and encrypted
+  mail (also the older inline form), with keys made or imported on the
+  device. Recipients' keys come from Autocrypt headers, Web Key Directory, or
+  keys.openpgp.org if you allow it. Works with GnuPG, Thunderbird and other
+  OpenPGP programs. See [OpenPGP](#openpgp) below.
+
 ### Platforms
 
 macOS, Windows and Linux (Electron), Android and iOS (Capacitor). There is
@@ -328,6 +334,29 @@ On Android and iOS the same session API is provided by the Rust mail core in
   (including mail passwords) and the sync key are stored unencrypted in the
   app's local database. Anyone with access to the device's user profile can
   read them. They are not yet protected with the system keychain.
+
+### OpenPGP
+
+The code is in `app/mail/pgp/`, on OpenPGP.js (LGPL-3.0-or-later), loaded
+only when a key or protected message is first handled.
+
+- `keyring.js`: the keys in the `keys` table, unlocking, Autocrypt learning.
+- `mime.js`: PGP/MIME building (RFC 3156) and opening, on the exact bytes
+  of each part (`app/mail/mime/raw.js`).
+- `autocrypt.js`, `wkd.js`, `lookup.js`: finding other people's keys.
+
+Limits, by design or for now:
+
+- The subject is not encrypted: the list and the server need it.
+- Decrypted text is not stored, so the search does not find words inside
+  encrypted messages.
+- Only a message's top level is checked for OpenPGP; a signed part inside a
+  mailing list's added footer shows as an ordinary attachment.
+- Keys are per device, not synced, so back them up and import them on each
+  device. Autocrypt is simplified to "the newest key from each sender wins"
+  and does not run the full Level 1 state machine.
+- Signatures are checked against keys on this device. A good signature says
+  the key made it, not who owns the key: compare fingerprints for that.
 
 ## Code conventions
 

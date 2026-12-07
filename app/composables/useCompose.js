@@ -11,6 +11,13 @@
  * waits, which brings the draft back. Discarding is undoable the same way:
  * the draft is only deleted once the toast has gone.
  *
+ * OpenPGP: when the From address has a key here, the message can be signed
+ * and encrypted (app/mail/pgp/mime.js). `security` says which recipients
+ * have keys; encryption turns itself on when all of them do (Settings →
+ * Encryption), and on for replies to encrypted messages. A draft that will
+ * be encrypted is kept on this device only, never copied to the server's
+ * Drafts folder in the clear.
+ *
  * The logic lives in app/mail/{compose,drafts,outbox,contacts}.js; this file
  * connects it to the sync engine, the toasts and the page.
  */
@@ -19,6 +26,7 @@ import { checkDraft, isEmptyHtml, ownAddresses } from '~/mail/compose.js'
 import {
   blankDraft,
   buildDraft,
+  buildDraftParts,
   draftFromServer,
   identityOf,
   mailtoDraft,
@@ -29,6 +37,10 @@ import { createOutboxRunner, queueMessage, recallMessage, SEND_DELAY } from '~/m
 import { recentCorrespondents, rememberContacts, suggestContacts } from '~/mail/contacts.js'
 import { sanitizeMail } from '~/mail/mime/render.js'
 import { MailError, MAIL_ERROR_CODES as E } from '~/mail/errors.js'
+import { parseBody } from '~/mail/sync.js'
+import { assembleMessage } from '~/mail/mime/build.js'
+import { openMessage, pgpKind, protectContent } from '~/mail/pgp/mime.js'
+import { autocryptHeader } from '~/mail/pgp/autocrypt.js'
 
 /** Local saves wait this long after the last keystroke. */
 const LOCAL_SAVE_DELAY = 700
@@ -46,6 +58,9 @@ let serverDirty = false
 let serverChain = Promise.resolve()
 let correspondents = null
 let correspondentsAt = 0
+/** OpenPGP keys for the open draft: yours for its From address, and the recipients'. */
+const security = ref({ ownKey: null, keys: {}, missing: [], recipients: [] })
+const lookingUp = ref(false)
 
 /** A draft as plain data, for IndexedDB (no Vue proxies). */
 function serialize(draft) {
@@ -99,6 +114,110 @@ export const useCompose = ({ sync, actions, accounts }) => {
       .equals(accountId)
       .filter((f) => f.role === role)
       .first()
+
+  const pgp = usePgp()
+
+  /** Unique recipient addresses, lower-cased. */
+  const recipientsOf = (draft) => [
+    ...new Set(
+      [...(draft.to ?? []), ...(draft.cc ?? []), ...(draft.bcc ?? [])]
+        .map((a) => String(a.address ?? '').toLowerCase())
+        .filter(Boolean),
+    ),
+  ]
+
+  /** Which keys a draft can use: yours for its From address, and each recipient's. */
+  async function keysFor(draft) {
+    const account = accountOf(draft.accountId)
+    const identity = account ? identityOf(account, draft.identityId) : null
+    const [ownKey = null] = identity ? await pgp.keyring.secretKeysFor(identity.email) : []
+    const recipients = recipientsOf(draft)
+    const keys = {}
+    const missing = []
+    for (const address of recipients) {
+      const row = await pgp.keyring.publicKeyFor(address)
+      if (row) keys[address] = row
+      else missing.push(address)
+    }
+    return { ownKey, keys, missing, recipients }
+  }
+
+  /** Whether a draft is to be encrypted and signed, given its keys. */
+  function protection(draft, keys) {
+    if (!draft || !keys.ownKey) return { encrypt: false, sign: false }
+    const auto =
+      pgp.encryptWhenPossible.value && keys.recipients.length > 0 && keys.missing.length === 0
+    const encrypt = draft.encrypt ?? auto
+    const sign = draft.sign ?? (pgp.signByDefault.value || encrypt)
+    return { encrypt, sign }
+  }
+
+  const effective = computed(() => protection(current.value, security.value))
+
+  if (import.meta.client) {
+    let evaluation = 0
+    watch(
+      () => {
+        const d = current.value
+        return d
+          ? [d.id, d.accountId, d.identityId, recipientsOf(d).join(','), pgp.revision.value]
+          : null
+      },
+      async () => {
+        const draft = current.value
+        const turn = ++evaluation
+        if (!draft) {
+          security.value = { ownKey: null, keys: {}, missing: [], recipients: [] }
+          return
+        }
+        const found = await keysFor(draft)
+        if (turn === evaluation) security.value = found
+      },
+      { immediate: true },
+    )
+  }
+
+  /** Whether a draft stays off the server: it is to be encrypted. */
+  const keepLocal = (draft) =>
+    draft?.id === current.value?.id ? effective.value.encrypt : draft?.encrypt === true
+
+  /** Look the recipients without a key up online. */
+  async function lookupMissing() {
+    if (lookingUp.value || !pgp.canLookup()) return 0
+    lookingUp.value = true
+    let found = 0
+    try {
+      for (const address of security.value.missing) if (await pgp.lookup(address)) found++
+    } finally {
+      lookingUp.value = false
+    }
+    return found
+  }
+
+  function setEncrypt(on) {
+    const draft = current.value
+    if (!draft) return
+    draft.encrypt = on
+    if (on && security.value.missing.length) lookupMissing()
+  }
+
+  function setSign(on) {
+    if (current.value) current.value.sign = on
+  }
+
+  /**
+   * A body as it can be quoted or edited: an OpenPGP message decrypted (your
+   * key unlocked first, if it has to be), anything else as it is.
+   * @returns {Promise<{ body: object | null, encrypted: boolean }>}
+   */
+  async function readable(body, message) {
+    if (!body?.raw || !pgpKind(body.raw)) return { body, encrypted: false }
+    let opened = await openMessage(body.raw, pgp.keyring, { from: message?.from?.address })
+    if (opened?.problem === 'locked' && (await pgp.unlock(opened.lockedKeys[0])))
+      opened = await openMessage(body.raw, pgp.keyring, { from: message?.from?.address })
+    if (!opened?.raw) return { body: null, encrypted: !!opened?.encrypted }
+    return { body: await parseBody(body.id, opened.raw), encrypted: opened.encrypted }
+  }
 
   /** Run against an account's live session, in its queue. */
   const runOn = (accountId, fn) => {
@@ -170,6 +289,7 @@ export const useCompose = ({ sync, actions, accounts }) => {
   function saveServerSoon() {
     serverTimer = null
     const draft = current.value
+    if (draft && keepLocal(draft)) return dropServerCopy(draft)
     if (draft && serverDirty && hasContent(draft))
       saveToServer(draft).catch((error) =>
         console.warn('[compose] saving the draft to the server', error),
@@ -223,6 +343,7 @@ export const useCompose = ({ sync, actions, accounts }) => {
     const draft = current.value
     if (!draft) return false
     stopTimers()
+    const local = keepLocal(draft)
     current.value = null
     minimized.value = false
     if (!hasContent(draft)) {
@@ -231,11 +352,25 @@ export const useCompose = ({ sync, actions, accounts }) => {
       return false
     }
     await saveLocal(draft)
-    saveToServer(draft).catch((error) =>
-      console.warn('[compose] saving the draft to the server', error),
-    )
+    if (local) dropServerCopy(draft)
+    else
+      saveToServer(draft).catch((error) =>
+        console.warn('[compose] saving the draft to the server', error),
+      )
     if (announce) toast.show(t('compose.draftSaved'), { icon: 'mdi:content-save-outline' })
     return true
+  }
+
+  /**
+   * A draft that is to be encrypted: its copy on the server (from before
+   * encryption was turned on) goes, and none is made.
+   */
+  function dropServerCopy(draft) {
+    serverDirty = false
+    if (!draft.serverDraft) return
+    removeServerCopy(draft.accountId, draft.serverDraft)
+    draft.serverDraft = null
+    db.drafts.update(draft.id, { serverDraft: null }).catch(() => {})
   }
 
   /** Remove a draft's server copy, through the action queue when it is cached. */
@@ -292,6 +427,8 @@ export const useCompose = ({ sync, actions, accounts }) => {
         body = null
       }
     }
+    const opened = await readable(body, message)
+    body = opened.body
     const draft = await responseDraft({
       account,
       message,
@@ -312,6 +449,8 @@ export const useCompose = ({ sync, actions, accounts }) => {
         },
       },
     })
+    // An answer to an encrypted message is encrypted too, unless turned off.
+    if (opened.encrypted) draft.encrypt = true
     await open(draft)
   }
 
@@ -339,7 +478,12 @@ export const useCompose = ({ sync, actions, accounts }) => {
     if (local) return open(local)
     let body = await db.bodies.get(messageId)
     if (!body) body = await sync.fetchBody(messageId)
-    await open(await draftFromServer({ account, message, folder, body, sanitize }))
+    // Another program may have saved it encrypted (Thunderbird does).
+    const opened = await readable(body, message)
+    if (!opened.body) return
+    const draft = await draftFromServer({ account, message, folder, body: opened.body, sanitize })
+    if (opened.encrypted) draft.encrypt = true
+    await open(draft)
   }
 
   /** Open a local draft by id. */
@@ -422,7 +566,19 @@ export const useCompose = ({ sync, actions, accounts }) => {
     if (!force && check.warnings.length) return { sent: false, warnings: check.warnings }
 
     const plain = serialize(draft)
-    const { raw, messageId } = buildDraft(plain, account, { DOMParser: window.DOMParser })
+    const keys = await keysFor(plain)
+    const { encrypt, sign } = protection(plain, keys)
+    if (encrypt && keys.missing.length)
+      return { sent: false, errors: ['missingKeys'], invalid: keys.missing }
+    if (sign && !(await pgp.unlock(keys.ownKey))) return { sent: false }
+    let built
+    try {
+      built = await buildOutgoing(plain, account, { keys, encrypt, sign })
+    } catch (error) {
+      console.error('[compose] protecting the message', error)
+      return { sent: false, errors: ['pgpFailed'] }
+    }
+    const { raw, messageId } = built
     const sentFolder =
       account.saveSentCopy === false ? null : await folderWithRole(account.id, 'sent')
     stopTimers()
@@ -470,6 +626,35 @@ export const useCompose = ({ sync, actions, accounts }) => {
     )
     runner?.poke()
     return { sent: true }
+  }
+
+  /**
+   * The message to send: with your Autocrypt key when you have one, signed
+   * and/or encrypted when asked.
+   */
+  async function buildOutgoing(plain, account, { keys, encrypt, sign }) {
+    const headers = {}
+    const own = keys.ownKey ? await pgp.keyring.keyOf(keys.ownKey) : null
+    if (own && pgp.autocrypt.value) {
+      const identity = identityOf(account, plain.identityId)
+      headers.Autocrypt = autocryptHeader(identity.email, own.toPublic().write())
+    }
+    const options = { DOMParser: window.DOMParser, headers }
+    if (!encrypt && !sign) return buildDraft(plain, account, options)
+    const parts = buildDraftParts(plain, account, options)
+    const encryptionKeys = encrypt
+      ? await Promise.all(
+          [keys.ownKey, ...Object.values(keys.keys)].map(async (row) =>
+            (await pgp.keyring.keyOf(row)).toPublic(),
+          ),
+        )
+      : null
+    const content = await protectContent(parts.content, {
+      signingKey: sign ? pgp.keyring.unlockedKey(keys.ownKey) : null,
+      encryptionKeys,
+      hideRecipients: encrypt && plain.bcc.length > 0,
+    })
+    return { raw: assembleMessage(parts.headers, content), messageId: parts.messageId }
   }
 
   async function undoSend(outboxId) {
@@ -548,6 +733,12 @@ export const useCompose = ({ sync, actions, accounts }) => {
     current,
     minimized,
     outbox,
+    security,
+    effective,
+    lookingUp,
+    lookupMissing,
+    setEncrypt,
+    setSign,
     compose,
     respond,
     openMailto,

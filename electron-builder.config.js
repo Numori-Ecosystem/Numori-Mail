@@ -24,6 +24,7 @@ export default {
     'app/mail/transport.js',
     'app/mail/mime/envelope.js',
     'app/mail/oauth/providers.js',
+    'app/mail/pgp/wkd.js',
     'app/mail/setup/discover.js',
     'app/mail/setup/providers.js',
     'app/mail/setup/signInTest.js',

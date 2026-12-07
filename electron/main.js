@@ -42,6 +42,7 @@ import { createEwsTransport } from '../app/mail/transports/ews/ews.js'
 import { autodiscover } from '../app/mail/transports/ews/autodiscover.js'
 import { probeCertificate } from './mail/certificate.js'
 import { discoverAccount, testAccount } from './mail/setup.js'
+import { lookupKey } from './mail/keys.js'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
@@ -172,6 +173,15 @@ handle('mail:test', async (_owner, rawConfig) => {
   }
 })
 
+// ── OpenPGP ──
+// A recipient's public key from WKD or keys.openpgp.org (mail/keys.js).
+handle('mail:lookupKey', async (_owner, request) => {
+  try {
+    return { ok: true, value: await lookupKey(request) }
+  } catch (error) {
+    return { ok: false, error: { code: 'PROTOCOL_ERROR', message: error.message } }
+  }
+})
 // Which providers this build can sign in with.
 handle('mail:oauthProviders', async () => {
   await ensureDevProviders()

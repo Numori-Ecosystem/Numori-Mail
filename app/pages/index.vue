@@ -308,6 +308,7 @@
   />
   <AccountAuthDialog :show="authOpen" :initial-mode="authMode" @signed-in="onSignedIn" @close="authOpen = false" />
   <MailAccountSetup :show="setupOpen" @added="onAccountAdded" @close="setupOpen = false" />
+  <MailKeyUnlock />
   </div>
 </template>
 

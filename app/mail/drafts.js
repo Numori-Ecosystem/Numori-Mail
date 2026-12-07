@@ -16,7 +16,7 @@
  *   createdAt, updatedAt, serverSavedAt.
  */
 import PostalMime from 'postal-mime'
-import { buildMessage } from './mime/build.js'
+import { assembleMessage, buildMessageParts } from './mime/build.js'
 import {
   attribution,
   draftToMessage,
@@ -212,12 +212,27 @@ export async function draftFromServer({ account, message, folder, body, sanitize
  * @param {object} options
  * @param {typeof DOMParser} options.DOMParser
  * @param {boolean} [options.forDrafts] Keep Bcc in the header, as drafts must.
+ * @param {Record<string, string>} [options.headers] More header fields
+ *   (Autocrypt), ASCII and already folded.
  */
-export function buildDraft(draft, account, { DOMParser, forDrafts = false }) {
+export function buildDraft(draft, account, options) {
+  const { headers, content, messageId, identity } = buildDraftParts(draft, account, options)
+  return { raw: assembleMessage(headers, content), messageId, identity }
+}
+
+/**
+ * The draft's message as header lines and a content entity, for signing or
+ * encrypting the content before it is put together (pgp/mime.js).
+ *
+ * @param {object} draft
+ * @param {object} account
+ * @param {object} options Those of buildDraft.
+ */
+export function buildDraftParts(draft, account, { DOMParser, forDrafts = false, headers = {} }) {
   const identity = identityOf(account, draft.identityId)
   const input = draftToMessage({ ...draft, identity }, { DOMParser })
-  if (forDrafts) input.headers = { 'X-Numori-Draft': draft.id }
-  return { ...buildMessage(input, { includeBcc: forDrafts }), identity }
+  input.headers = { ...headers, ...(forDrafts ? { 'X-Numori-Draft': draft.id } : {}) }
+  return { ...buildMessageParts(input, { includeBcc: forDrafts }), identity }
 }
 
 /**

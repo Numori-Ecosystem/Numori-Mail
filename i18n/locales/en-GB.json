@@ -264,7 +264,9 @@
     "errors": {
       "noRecipients": "Add at least one recipient.",
       "invalidRecipients": "Check these addresses: {list}",
-      "noSender": "This account has no address to send from."
+      "noSender": "This account has no address to send from.",
+      "missingKeys": "There’s no key to encrypt to for: {list}. Look their keys up, or send without encryption.",
+      "pgpFailed": "The message could not be signed or encrypted."
     },
     "warnings": {
       "title": "Send this message?",
@@ -494,6 +496,10 @@
       "numori": {
         "label": "Numori account",
         "description": "Optional; sync between devices"
+      },
+      "encryption": {
+        "label": "Encryption",
+        "description": "OpenPGP keys, signing and encrypting"
       }
     },
     "general": {
@@ -602,6 +608,77 @@
       "denied": "Notifications for Numori Mail are turned off in your system’s settings. Turn them on there to see new mail.",
       "unsupported": "Notifications are available in the desktop and phone apps.",
       "private": "These settings are for this device only."
+    },
+    "encryption": {
+      "description": "Sign and encrypt messages with OpenPGP, which works with GnuPG, Thunderbird, Proton Mail and other OpenPGP programs.",
+      "yourKeys": "Your keys",
+      "noKeys": "No keys yet",
+      "noKeysHint": "Make a key for an address to sign messages and receive encrypted mail",
+      "unlocked": "Unlocked",
+      "create": "Make a key",
+      "import": "Import a key",
+      "lockAll": "Lock keys",
+      "withoutKey": "{list} has no key. | These addresses have no key: {list}.",
+      "options": "When writing",
+      "encryptWhenPossible": "Encrypt when everyone has a key",
+      "encryptWhenPossibleHint": "Turn encryption on by itself when there’s a key for every recipient",
+      "signByDefault": "Sign every message",
+      "signByDefaultHint": "Encrypted messages are always signed unless you turn it off",
+      "autocrypt": "Include my public key",
+      "autocryptHint": "Adds an Autocrypt header, so people can encrypt their replies to you",
+      "keyserver": "Look up keys on keys.openpgp.org",
+      "keyserverHint": "When their mail domain has none. The keyserver learns whom you write to.",
+      "otherKeys": "Other people’s keys",
+      "noOtherKeys": "No keys yet",
+      "noOtherKeysHint": "Keys are added from messages that include one, by looking them up, or by importing them",
+      "private": "Keys stay on this device. They aren’t synced to your Numori account, so back up your keys and import them on your other devices.",
+      "revoked": "Revoked",
+      "expired": "Expired {date}",
+      "expires": "Expires {date}",
+      "never": "Never",
+      "created": "Key made for {email}",
+      "imported": "Key imported | {count} keys imported",
+      "importTitle": "Import a key",
+      "importIntro": "Paste a key, or choose a key file (.asc). Public keys let you encrypt to someone and check their signatures; your own secret key lets you read mail encrypted to you.",
+      "paste": "Key",
+      "chooseFile": "Choose a file",
+      "importAction": "Import",
+      "unprotected": "This secret key has no passphrase. Give it one: keys are only stored protected.",
+      "createTitle": "Make a key",
+      "createIntro": "A new key pair for one of your addresses. Others encrypt to it, and it signs what you send.",
+      "address": "Address",
+      "passphraseHint": "At least 8 characters. Asked for once each time you open the app, when the key is first needed.",
+      "passphraseShort": "Use at least 8 characters.",
+      "confirmPassphrase": "Repeat the passphrase",
+      "passphraseMismatch": "The passphrases don’t match.",
+      "rememberPassphrase": "There’s no way to recover a forgotten passphrase. Without it, mail encrypted to this key can’t be read.",
+      "createAction": "Make key",
+      "createFailed": "The key could not be made.",
+      "fingerprint": "Fingerprint",
+      "compare": "To be sure a key is really theirs, compare its fingerprint with its owner, in person or by phone.",
+      "addresses": "Addresses",
+      "created_at": "Made",
+      "expiry": "Expires",
+      "algorithm": "Algorithm",
+      "origin": "From",
+      "usable": "Use",
+      "cannotEncrypt": "Can’t encrypt (signing only, expired or revoked)",
+      "backupHint": "Back up your secret key somewhere safe. The backup stays protected by your passphrase.",
+      "exportPublic": "Save public key",
+      "copyPublic": "Copy public key",
+      "exportSecret": "Back up secret key",
+      "copied": "Public key copied",
+      "remove": "Remove",
+      "removeTitle": "Remove this key?",
+      "removeSecret": "Without your secret key, this device can’t read mail encrypted to it or sign with it. Make sure you have a backup.",
+      "removePublic": "You won’t be able to encrypt to this person or check their signatures until you have their key again.",
+      "source": {
+        "generated": "Made here",
+        "imported": "Imported",
+        "wkd": "Their mail domain",
+        "keyserver": "keys.openpgp.org",
+        "autocrypt": "Autocrypt"
+      }
     }
   },
   "account": {
@@ -717,5 +794,52 @@
   "notifications": {
     "newMail": "{count} new message | {count} new messages",
     "channel": "New mail"
+  },
+  "pgp": {
+    "passphrase": "Passphrase",
+    "cancel": "Cancel",
+    "close": "Close",
+    "unlock": {
+      "title": "Unlock your key",
+      "body": "Enter the passphrase of your key for {key}.",
+      "session": "It stays unlocked until you close the app or lock it in Settings → Encryption.",
+      "action": "Unlock"
+    },
+    "errors": {
+      "BAD_PASSPHRASE": "That passphrase didn’t unlock the key.",
+      "NEEDS_PASSPHRASE": "This key needs a passphrase.",
+      "INVALID_KEY": "That isn’t an OpenPGP key.",
+      "NOT_FOUND": "The key is no longer on this device."
+    },
+    "read": {
+      "locked": "This message is encrypted. Unlock your key to read it.",
+      "noKey": "This message is encrypted to a key that isn’t on this device. Import your key in Settings → Encryption to read it.",
+      "failed": "This encrypted message could not be read. It may be damaged.",
+      "encrypted": "Encrypted",
+      "notSigned": "Not signed",
+      "signedBy": "Signed by {signer}",
+      "notSender": "The key isn’t the sender’s.",
+      "keyId": "Key {id}",
+      "lookUp": "Look up key",
+      "notFound": "No key found for the sender",
+      "signature": {
+        "bad": "Signature doesn’t match: changed after signing",
+        "unknown": "Signed with a key that isn’t on this device",
+        "invalid": "Signed with an expired or revoked key"
+      }
+    },
+    "compose": {
+      "encrypt": "Encrypt",
+      "encryptOn": "Encrypted (click to turn off)",
+      "encryptOff": "Not encrypted (click to encrypt)",
+      "sign": "Sign",
+      "signOn": "Signed (click to turn off)",
+      "signOff": "Not signed (click to sign)",
+      "encrypting": "This message will be encrypted. The subject won’t be.",
+      "missing": "There’s no key for {list}. | There are no keys for {list}.",
+      "lookUp": "Look up keys",
+      "dontEncrypt": "Don’t encrypt",
+      "notFound": "No key found for one recipient | No keys found for {count} recipients"
+    }
   }
 }

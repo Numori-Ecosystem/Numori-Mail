@@ -378,6 +378,40 @@ Notable changes to Numori Mail. The format follows
     the native side encrypted (Android Keystore, iOS Keychain). The app and
     the background check claim messages before telling them, so none is
     told twice. JMAP and Exchange accounts are checked while the app runs.
+- **OpenPGP: signed and encrypted mail** (`app/mail/pgp/`, OpenPGP.js),
+  on every platform, compatible with GnuPG, Thunderbird and other OpenPGP
+  programs (checked both ways against GnuPG 2.4).
+  - Settings → Encryption: make a key for an address (Curve25519), import
+    keys (pasted or from a file; several at once), save or copy a public
+    key, back up a secret key, remove keys. Fingerprints are shown in
+    groups of four for comparing with their owner.
+  - Secret keys are always stored protected by their passphrase; one
+    imported without a passphrase is given one first. A key is unlocked
+    when first needed and stays unlocked in memory until the app closes or
+    Settings → Encryption locks it. Keys stay on the device: they are not
+    synced to the Numori account.
+  - Sending: PGP/MIME (RFC 3156), covering the whole content (text, HTML and
+    attachments). Encrypting turns itself on when every recipient has a
+    key, and for replies to encrypted messages; encrypted messages are
+    signed. The sender is always among the recipients, so the Sent copy can
+    be read; with Bcc, key IDs are left out of the message. The composer
+    names recipients without a key and can look their keys up. A draft that
+    will be encrypted stays on the device instead of being copied to the
+    server's Drafts folder.
+  - Reading: PGP/MIME encrypted and signed messages, and the older inline
+    form, are opened each time they are shown (nothing decrypted is
+    stored). The reader shows Encrypted and whose signature it is, warns
+    when the signature does not match, is by a key that is not the
+    sender's, or is by an expired or revoked key, and can look an unknown
+    signer's key up. Replying to or forwarding an encrypted message quotes
+    the decrypted text.
+  - Finding keys: Autocrypt headers (sent with your key on every message;
+    the newest key from each sender is kept), Web Key Directory at the
+    recipient's own domain, and keys.openpgp.org when allowed in Settings.
+    The desktop's main process or the phone's native HTTP fetches; the app
+    keeps a key only when it has a user ID for the address asked about.
+  - The list no longer shows a paperclip for an encrypted message or a
+    signature part.
 - Sync reports which messages each folder sync added (`newIds`), outside a
   folder's first sync; the engine passes them to `onNewMail`.
 - Capacitor no longer logs plugin calls in debug builds: their arguments

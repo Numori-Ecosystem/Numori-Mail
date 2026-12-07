@@ -25,6 +25,8 @@ import { signInTest } from '../setup/signInTest.js'
 import { mxHosts, srvRecords } from '../setup/dnsMessage.js'
 import { stalwartDevDiscovery } from '../oauth/providers.js'
 import { MAIL_ERROR_CODES as E } from '../errors.js'
+import { fetchKey, MAX_KEY_SIZE } from '../pgp/wkd.js'
+import { bytesToBase64 as toBase64 } from '../mime/build.js'
 
 let registered = null
 /** The MailCore plugin, registered once for the app. */
@@ -101,6 +103,38 @@ export function phoneFetchText(http) {
   }
 }
 
+/**
+ * HTTPS GET of a small binary document (an OpenPGP key) over the platform's
+ * native HTTP, as base64; null on any failure or an oversized answer.
+ * @param {typeof CapacitorHttp} http
+ */
+export function phoneFetchBytes(http) {
+  return async (url) => {
+    if (!String(url).startsWith('https://')) return null
+    try {
+      const response = await http.get({
+        url,
+        headers: { accept: 'application/octet-stream, application/pgp-keys;q=0.9, */*;q=0.1' },
+        // Native platforms hand array buffers back as base64.
+        responseType: 'arraybuffer',
+        connectTimeout: FETCH_TIMEOUT,
+        readTimeout: FETCH_TIMEOUT,
+      })
+      if (response.status < 200 || response.status >= 300) return null
+      if (response.url && !String(response.url).startsWith('https://')) return null
+      const data = response.data
+      const bytes =
+        typeof data === 'string'
+          ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+          : data instanceof ArrayBuffer
+            ? new Uint8Array(data)
+            : null
+      return bytes && bytes.length <= MAX_KEY_SIZE ? bytes : null
+    } catch {
+      return null
+    }
+  }
+}
 /**
  * A JMAP or EWS account's settings as the transports take them, validated as
  * the desktop's main process does (sessions.js httpServer): https only, no
@@ -216,6 +250,20 @@ export function createPhoneMail({
       return { ok: true, value: await signInTest(transport) }
     },
 
+    /** A recipient's OpenPGP key, as the desktop's mail:lookupKey finds it. */
+    async lookupKey(request) {
+      const email = request?.email
+      if (typeof email !== 'string' || email.length > 320 || !splitAddress(email))
+        return fail(E.PROTOCOL_ERROR, 'Not an email address')
+      const found = await fetchKey(email, {
+        fetchBytes: phoneFetchBytes(http),
+        keyserver: request.keyserver === true,
+      })
+      return {
+        ok: true,
+        value: found ? { source: found.source, data: toBase64(found.data) } : null,
+      }
+    },
     /** Find an address's servers, as the desktop's mail:discover does. */
     async discover(email) {
       if (typeof email !== 'string' || email.length > 320 || !splitAddress(email))

@@ -10,6 +10,26 @@ import PostalMime from 'postal-mime'
 
 const PREVIEW_LENGTH = 200
 
+/** Signature parts (OpenPGP, S/MIME), which are not attachments. */
+const SIGNATURES = new Set([
+  'application/pgp-signature',
+  'application/pkcs7-signature',
+  'application/x-pkcs7-signature',
+])
+
+/**
+ * Whether a message has attachments to show a paperclip for. An encrypted
+ * message's parts and a signature are its envelope, not attachments; what is
+ * inside is only known once it is opened.
+ */
+function hasAttachments(attachments) {
+  const type = (a) => String(a.mimeType ?? '').toLowerCase()
+  if (attachments.some((a) => type(a) === 'application/pgp-encrypted')) return false
+  return attachments.some(
+    (a) => (a.disposition !== 'inline' || !a.contentId) && !SIGNATURES.has(type(a)),
+  )
+}
+
 /**
  * Plain-text preview of a body: the first characters of the text part, or of
  * the HTML with tags, styles and scripts removed. Quoted reply lines are
@@ -90,7 +110,7 @@ export async function envelopeFromRaw(raw, { uid, flags, internalDate, modseq = 
     date: Number.isFinite(parsedDate) ? parsedDate : (internalDate ?? Date.now()),
     size,
     flags: flags ?? { seen: false, flagged: false, answered: false, draft: false, keywords: [] },
-    hasAttachments: mail.attachments.some((a) => a.disposition !== 'inline' || !a.contentId),
+    hasAttachments: hasAttachments(mail.attachments),
     preview: makePreview(mail.text, mail.html),
     modseq,
   }
