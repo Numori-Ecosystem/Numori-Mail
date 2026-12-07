@@ -99,7 +99,7 @@
     "node-forge": "^1.4.4",
     "nodemailer": "^10.6.2",
     "numori-mail-native": "file:native",
-    "numori-ui": "^0.7.1",
+    "numori-ui": "^0.7.2",
     "nuxt": "^4.5.1",
     "openpgp": "^6.3.3",
     "pg": "^8.23.1",
