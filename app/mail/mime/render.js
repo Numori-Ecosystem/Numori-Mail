@@ -191,7 +191,9 @@ export function frameDocument(body, { allowRemote = false } = {}) {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="referrer" content="no-referrer">
 <style>
-  html { color-scheme: light; }
+  /* The frame grows to fit (HtmlFrame.vue), so it never scrolls vertically;
+     a message wider than the pane still scrolls sideways. */
+  html { color-scheme: light; overflow-x: auto; overflow-y: hidden; }
   body { margin: 0; padding: 16px; font: 14px/1.55 Inter, system-ui, -apple-system, sans-serif;
          color: #2d2a2e; background: #ffffff; overflow-wrap: anywhere; }
   img { max-width: 100%; height: auto; }

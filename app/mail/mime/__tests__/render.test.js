@@ -110,6 +110,10 @@ describe('frameDocument', () => {
     expect(blocked).not.toContain('script-src')
     expect(frameDocument('<p>x</p>', { allowRemote: true })).toContain('img-src data: blob: https:')
   })
+
+  it('never scrolls vertically, since the frame grows to fit', () => {
+    expect(frameDocument('<p>x</p>')).toMatch(/html \{[^}]*overflow-y: hidden;/)
+  })
 })
 
 describe('plain text', () => {

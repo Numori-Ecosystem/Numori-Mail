@@ -48,10 +48,21 @@ const documentHtml = computed(() => frameDocument(props.html, { allowRemote: pro
 
 let observer = null
 
+/**
+ * Size the frame to its content, so the reader pane is the only thing that
+ * scrolls. The style height includes the frame's own border (border-box), and
+ * a wide message's horizontal scrollbar takes room from the content too, so
+ * both are added; the content height is rounded up, since it is fractional.
+ */
 function measure() {
-  const doc = frameRef.value?.contentDocument
-  if (!doc?.documentElement) return
-  height.value = Math.max(80, Math.ceil(doc.documentElement.scrollHeight))
+  const frame = frameRef.value
+  const doc = frame?.contentDocument
+  const root = doc?.documentElement
+  if (!root) return
+  const content = Math.max(root.scrollHeight, root.getBoundingClientRect().height)
+  const scrollbar = (doc.defaultView?.innerHeight ?? root.clientHeight) - root.clientHeight
+  const border = frame.offsetHeight - frame.clientHeight
+  height.value = Math.max(80, Math.ceil(content) + scrollbar + border)
 }
 
 function onLink(event) {
