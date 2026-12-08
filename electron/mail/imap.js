@@ -240,6 +240,31 @@ export function createImapTransport(config) {
     }
   }
 
+  /**
+   * The first bytes of part `key` of each message. Previews are optional, so
+   * a server refusal never fails the sync. The server can refuse BINARY when
+   * it cannot decode one message's part: RFC 3516 UNKNOWN-CTE, or Dovecot's
+   * "Invalid data in MIME part" for a whole batch. Then the raw part is
+   * fetched and decoded here, and failing that, the batch has no previews
+   * (opening a message fills its preview in). A dropped connection is still
+   * an error.
+   */
+  async function fetchPreviewParts(c, uids, key) {
+    const range = uids.join(',')
+    const query = { uid: true, bodyParts: [{ key, maxLength: PREVIEW_BYTES }] }
+    for (const options of [
+      { uid: true, binary: true },
+      { uid: true, binary: false },
+    ]) {
+      try {
+        return await c.fetchAll(range, query, options)
+      } catch (error) {
+        if (!c.usable) throw error
+      }
+    }
+    return []
+  }
+
   async function addPreviews(c, messages) {
     const groups = new Map()
     for (const m of messages) {
@@ -251,11 +276,7 @@ export function createImapTransport(config) {
     }
     const previews = new Map()
     for (const [key, { uids }] of groups) {
-      const fetched = await c.fetchAll(
-        uids.join(','),
-        { uid: true, bodyParts: [{ key, maxLength: PREVIEW_BYTES }] },
-        { uid: true, binary: true },
-      )
+      const fetched = await fetchPreviewParts(c, uids, key)
       for (const f of fetched) {
         const message = messages.find((m) => m.uid === f.uid)
         const node = previewPart(message?.bodyStructure)
