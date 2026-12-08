@@ -41,7 +41,7 @@ function getSubtle() {
     '[crypto] Web Crypto API (crypto.subtle) is unavailable. ' +
       'This usually means the page is not served over a secure context (HTTPS or localhost). ' +
       'If running Capacitor live-reload, ensure the dev script uses: ' +
-      'npx cap run android -l --host localhost --forwardPorts 3000:3000',
+      'npx cap run android --url http://localhost:3000 --forwardPorts 3000:3000',
   )
 }
 

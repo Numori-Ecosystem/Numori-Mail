@@ -165,7 +165,7 @@ const ROW_HEIGHT = 84
 
 const headingId = useId()
 const listRef = ref(null)
-const now = useNow({ interval: 60_000 })
+const now = useNow({ scheduler: (update) => useIntervalFn(update, 60_000) })
 
 // A different folder starts at its newest message, not wherever the last one
 // was scrolled to.

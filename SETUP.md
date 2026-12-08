@@ -10,14 +10,14 @@ Values in `CAPITALS` are environment variables. They are listed in
 
 ## 1. Tools
 
-| Tool                          | For                                    | Notes                                                                                                                               |
-| ----------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Node.js 22.5 or later         | Everything                             | 24 is used for the server image.                                                                                                    |
-| Docker                        | The development servers; the API image | Docker Desktop on macOS.                                                                                                            |
-| rustup, Rust 1.98 or later    | The phone apps' mail core              | Homebrew's `rust` has no phone targets. Homebrew's `rustup` works and can sit next to it.                                           |
-| Rust phone targets, cargo-ndk | The phone apps                         | See below.                                                                                                                          |
-| Android Studio                | The Android app                        | Android SDK 36, an NDK, and a JDK 21 (Gradle 8.14 does not run on Java 25; Android Studio's own JDK or JetBrains Runtime 21 works). |
-| Xcode 27 or later, on macOS   | The iOS app                            | With an iOS simulator runtime for testing.                                                                                          |
+| Tool                             | For                                    | Notes                                                                                     |
+| -------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Node.js 22.5 or later            | Everything                             | 26 is used for the server image and mise.toml.                                            |
+| Docker                           | The development servers; the API image | Docker Desktop on macOS.                                                                  |
+| rustup, Rust 1.98 or later       | The phone apps' mail core              | Homebrew's `rust` has no phone targets. Homebrew's `rustup` works and can sit next to it. |
+| Rust phone targets, cargo-ndk    | The phone apps                         | See below.                                                                                |
+| Android Studio 2026.1.4 or later | The Android app                        | Android SDK 37, an NDK, and a JDK 21 or later. Android Studio's own JDK works.            |
+| Xcode 27 or later, on macOS      | The iOS app                            | With an iOS simulator runtime for testing.                                                |
 
 Installing the Rust parts with Homebrew:
 

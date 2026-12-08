@@ -356,7 +356,7 @@ watch(
 )
 
 // ── Saved status ──
-const now = useNow({ interval: 15_000 })
+const now = useNow({ scheduler: (update) => useIntervalFn(update, 15_000) })
 const savedLabel = computed(() => {
   const at = draft.value?.serverSavedAt
   if (!at) return ''

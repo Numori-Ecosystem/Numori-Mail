@@ -192,7 +192,7 @@ const { t, locale } = useI18n()
 const auth = useAuth()
 const toast = useToast()
 const sync = useAccountSync()
-const now = useNow({ interval: 30_000 })
+const now = useNow({ scheduler: (update) => useIntervalFn(update, 30_000) })
 const syncIcon = computed(() =>
   ({ syncing: 'mdi:sync', error: 'mdi:sync-alert', offline: 'mdi:cloud-off-outline' })[sync.state.value] ?? 'mdi:cloud-check-outline',
 )

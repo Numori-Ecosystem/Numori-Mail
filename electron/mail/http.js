@@ -60,7 +60,11 @@ export function createHttp(server) {
   // No TLS session resumption on a channel: a resumed session has no peer
   // certificate to read, and NTLM's channel binding needs it, so a channel
   // that reconnected would sign in unbound and Exchange would refuse it.
-  const agentFor = (channel) => {
+  //
+  // A pinned certificate's checkServerIdentity goes on the channel's agent:
+  // given per request, Node 26 keeps those requests off each other's sockets,
+  // and every request on the channel would sign in again.
+  const agentFor = (channel, checkServerIdentity) => {
     if (!channel) return undefined
     if (!agents.has(channel))
       agents.set(
@@ -70,6 +74,7 @@ export function createHttp(server) {
           maxSockets: 1,
           maxFreeSockets: 1,
           maxCachedSessions: 0,
+          ...(checkServerIdentity && { checkServerIdentity }),
         }),
       )
     return agents.get(channel)
@@ -80,6 +85,11 @@ export function createHttp(server) {
     if (parsed.protocol !== 'https:')
       throw new MailError(E.TLS_ERROR, 'Only https:// addresses are used')
     const [host, port] = via ? splitHostPort(via) : [parsed.hostname, Number(parsed.port || 443)]
+    const { checkServerIdentity, ...tls } = tlsOptions({
+      host: parsed.hostname,
+      trustedCertificate: server.trustedCertificate,
+    })
+    const agent = agentFor(channel, checkServerIdentity)
     return {
       parsed,
       options: {
@@ -90,8 +100,9 @@ export function createHttp(server) {
           /^[\d.]+$/.test(parsed.hostname) || parsed.hostname.includes(':')
             ? undefined
             : parsed.hostname,
-        agent: agentFor(channel),
-        ...tlsOptions({ host: parsed.hostname, trustedCertificate: server.trustedCertificate }),
+        agent,
+        ...tls,
+        ...(!agent && checkServerIdentity && { checkServerIdentity }),
       },
     }
   }
