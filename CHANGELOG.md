@@ -430,8 +430,9 @@ Notable changes to Numori Mail. The format follows
     selected row, settings descriptions, the reader's technology label and
     the shortcut separators.
   - The keyboard shortcuts list can be scrolled from the keyboard.
-  - With numori-ui 0.7.2: selects that work from the keyboard (combobox and
-    listbox), toggle rows that are one switch, and its own contrast fixes.
+  - With numori-ui 0.7.3: selects that work from the keyboard (combobox and
+    listbox), toggle rows that are one switch, and its own contrast fixes,
+    including select placeholders and sidebar group labels.
 - **Smaller desktop package.** The main process is bundled into one file
   (`scripts/bundle-main.mjs`), so the package no longer copies every
   production dependency: the app inside Electron went from 160 MB to 6 MB.
