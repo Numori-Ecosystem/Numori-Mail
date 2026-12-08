@@ -8,10 +8,14 @@
 </template>
 
 <style>
-/* Disable elastic overscroll bounce on iOS / macOS Safari */
+/* Disable elastic overscroll bounce on iOS / macOS Safari. The app shell
+   fills the window and scrolls inside its panes, so the page itself never
+   scrolls: without this, a hidden tooltip near the right edge (still laid
+   out) widens the page and the window shows scrollbars like a web page. */
 html,
 body {
   overscroll-behavior: none;
+  overflow: hidden;
 }
 
 /* Safe area insets for notched / rounded-corner devices */
